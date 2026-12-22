@@ -1,0 +1,28 @@
+========================================================================================================
+  จำลองการบูตเซิร์ฟเวอร์ Ran Online EP1 Classic  (อ่านไฟล์จริงจากชุดวางทับ ไม่ใช่ไฟล์ตัวอย่าง)
+========================================================================================================
+CFG                          [1]SvrSession.ini name=RanEP1_Session   service=3000 control=2001 ip=YOUR_SERVER_IP placeholder=3 [OK]
+CFG                          [2]SvrField.ini  name=RanEP1_Field     service=3004 control=2008 ip=YOUR_SERVER_IP placeholder=8 [OK]
+CFG                          [3]SvrAgent.ini  name=RanEP1_Agent     service=3003 control=2003 ip=YOUR_SERVER_IP placeholder=8 [OK]
+CFG                          [4]SvrLogin.ini  name=RanEP1_Login     service=8123 control=2002 ip=YOUR_SERVER_IP placeholder=3 [OK]
+CFG-LINK                     session_server -> RanEP1_Session (มีจริงใน config)             [OK]
+CFG-LINK                     agent_server -> RanEP1_Agent (มีจริงใน config)                 [OK]
+CFG-LINK                     field_server -> RanEP1_Field (มีจริงใน config)                 [OK]
+CFG-PORT                     control port ไม่ชนกัน: [2001, 2002, 2003, 2008]                [OK]
+GLOGIC                       เปิด glogic.rcc: 283 ไฟล์, zip error=None                      [OK]
+CHARCLASS                    MAX_LEVEL=197 EXTREME_CAP=1 GRADE_MAX=9 LEVEL_FOR_EXTREME=n/a  [OK]
+MAPSLIST                     โหลด 64 แมพ (จาก 84) · ตัวอย่าง: innerzone_01.lev, w_school_01.Lev [OK]
+ITEMS                        โหลด 10,363 ไอเทม · เลเวลสูงสุด 197 · เกิน cap 0 ชิ้น          [OK]
+ITEMSTR                      18,589 key · ชื่อไอเทมที่โหลดได้ 9,612/10,363                  [OK]
+SKILL                        298 สกิล · 2,682 ขั้น · อ่านถึง EOF=True · เกิน cap 0          [OK]
+CROWSALE                     5,885 จุดอ้างไอเทม · อ้างของที่ไม่มี 644 (ต้นฉบับมีมาแต่แรก 644) [OK]
+GLOGICSERVER                 337 ไฟล์ (283 genitem) · zip=None                              [OK]
+CONNECT                      client LoginAddress=127.0.0.1 · พอร์ต client ใช้จริง = 8123 (ค่า default ใน s_NetClient.h:183) [OK]
+CONNECT                      SvrLogin.server_service_port = 8123 -> ตรงกัน                  [OK]
+CONNECT                      agent->field port 3004 = SvrField.service 3004 -> ตรงกัน       [OK]
+CONNECT                      field->session port 3000 = SvrSession.service 3000 -> ตรงกัน   [OK]
+--------------------------------------------------------------------------------------------------------
+  ผลรวม: ผ่าน 20 จุด · ต้องดู 0 จุด · ใช้เวลา 1.4 วินาที
+  หมายเหตุ: นี่คือการจำลอง *เส้นทางโหลดไฟล์* ของเซิร์ฟเวอร์/ไคลเอนต์ ด้วยตัวอ่านที่เขียนเลียนแบบโค้ดจริง
+            ยังไม่ใช่การเปิด .exe จริง (เครื่องทดสอบเป็น Linux รันไบนารี Windows ไม่ได้)
+========================================================================================================
