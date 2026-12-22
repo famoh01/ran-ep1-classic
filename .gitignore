@@ -1,0 +1,8 @@
+# ไฟล์ไบนารีของเกม (มีลิขสิทธิ์ + ใหญ่เกิน 100MB) — ไม่ควรอยู่ใน repo สาธารณะ
+files/*.rcc
+files/*.exe
+files/*.ini
+files/*.dll
+*.bak
+*.bak_*
+__pycache__/
