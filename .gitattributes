@@ -1,8 +1,14 @@
-* text=auto
+# ไบนารีเกม/ไฟล์ที่ต้องคงไบต์เดิมเป๊ะ ห้ามแปลง line ending
+*.rcc    binary
+*.exe    binary
+*.dll    binary
+*.ini    binary
+*.bin    binary
+*.sf   binary
+# สคริปต์/เอกสาร
 *.bat  text eol=crlf
 *.ps1  text eol=crlf
-*.ps1  working-tree-encoding=UTF-8
-*.ini  text eol=crlf
+*.sql  text eol=crlf
 *.md   text eol=lf
 *.csv  text eol=lf
 *.txt  text eol=lf
