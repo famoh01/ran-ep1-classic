@@ -36,6 +36,15 @@ public class W32 {
     int n = GetWindowTextLength(h); if (n <= 0) return null;
     var sb = new StringBuilder(n + 2); GetWindowText(h, sb, sb.Capacity); return sb.ToString();
   }
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  public static void Focus(uint pid) {
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p == pid) { ShowWindow(h, 9); SetForegroundWindow(h); }
+      return true;
+    }, IntPtr.Zero);
+  }
   public static string[] ClickAll(uint pid, string want) {
     var done = new List<string>();
     string w = want.Replace("&", "").ToLower();
@@ -77,7 +86,8 @@ public class W32 {
 $W32ok = $true
 try { Add-Type -TypeDefinition $win32 -ErrorAction Stop } catch { $W32ok = $false; Log "  เพิ่ม Win32 helper ไม่ได้: $($_.Exception.Message)" }
 function IsResp($p) { try { $p.Refresh(); return $p.Responding } catch { return $false } }
-function Shot($tag) {
+function Shot($tag, $proc) {
+    if ($proc -and $W32ok) { try { [W32]::Focus([uint32]$proc.Id); Start-Sleep -Milliseconds 700 } catch { } }
     try {
         if (-not ('System.Windows.Forms.SystemInformation' -as [type])) { Add-Type -AssemblyName System.Windows.Forms, System.Drawing }
         $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
@@ -289,8 +299,8 @@ function WaitPort($port, $secs, $proc, $tag) {
 }
 $plan = @(
     @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000; bufs = @('Start');                                          wait = 60 },
-    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 180 },
-    @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003; bufs = @('Connect Session', 'Connect Field', 'Start');     wait = 180 },
+    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 900 },
+    @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003; bufs = @('Connect Session', 'Connect Field', 'Start');     wait = 300 },
     @{ exe = '[4]SvrLogin.exe';   name = 'Login';   port = 8123; bufs = @('Connect Session', 'Start');                      wait = 90 }
 )
 $procs = @{}
@@ -316,7 +326,7 @@ foreach ($s in $plan) {
         }
     }
     Start-Sleep -Seconds 2
-    Shot $s.name
+    Shot $s.name $p
     $listen = WaitPort $s.port $s.wait $p $s.name
     $detail = ''
     try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) responding=$($p.Responding) title='$($p.MainWindowTitle)'" } catch { }
