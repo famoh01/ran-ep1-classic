@@ -99,18 +99,27 @@ function Shot($tag, $proc) {
         Log "    บันทึกภาพหน้าจอ shot-$tag.png"
     } catch { Log "    ถ่ายภาพไม่ได้: $($_.Exception.Message)" }
 }
+function RunPS($script, $args, $timeoutSec) {
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = 'powershell.exe'
+    $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$script`" $args"
+    $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $pr = [Diagnostics.Process]::Start($psi)
+    if (-not $pr.WaitForExit($timeoutSec * 1000)) { try { $pr.Kill() } catch { }; return @('TIMEOUT') }
+    return ($pr.StandardOutput.ReadToEnd() -split "`r?`n" | Where-Object { $_ -ne '' })
+}
 function ClickBtn($pid_, $text, $tag, $proc) {
-    if (-not $W32ok) { return }
-    if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] หน้าต่างไม่ตอบสนอง (ค้าง) - ข้ามการกดปุ่ม"); return }
-    try {
-        $r = [W32]::ClickAll([uint32]$pid_, $text)
-        if ($r.Count -gt 0) { Log ("    [" + $tag + "] กดปุ่ม: " + ($r -join ', ')) }
-    } catch { Log ("    [" + $tag + "] กดปุ่ม $text ไม่ได้: " + $_.Exception.Message) }
+    if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] หน้าต่างไม่ตอบสนอง - ข้ามกดปุ่ม $text"); return }
+    $r = RunPS (Join-Path $PWD 'ci\click_btn.ps1') "-ProcessId $pid_ -Text `"$text`"" 20
+    if ($r -match 'CLICKED=[1-9]') { Log ("    [" + $tag + "] กดปุ่ม: $text") }
+    elseif ($r -contains 'TIMEOUT') { Log ("    [" + $tag + "] กดปุ่ม $text : หมดเวลา (หน้าต่างไม่ว่าง)") }
+    elseif ($r -match 'CLICKED=0') { Log ("    [" + $tag + "] ไม่พบปุ่ม '$text'") }
+    else { Log ("    [" + $tag + "] กดปุ่ม $text ผลลัพธ์: " + ($r -join ' ')) }
 }
 function DumpWindows($pid_, $tag, $proc) {
-    if (-not $W32ok) { return }
-    if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] (หน้าต่างค้าง ไม่สามารถอ่านข้อความได้)"); return }
-    try { [W32]::ForPid([uint32]$pid_) | ForEach-Object { Log ("    [" + $tag + "] " + $_) } } catch { }
+    if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] (หน้าต่างไม่ตอบสนอง อ่านข้อความไม่ได้)"); return }
+    $r = RunPS (Join-Path $PWD 'ci\dump_win.ps1') "-ProcessId $pid_" 20
+    $r | ForEach-Object { Log ("    [" + $tag + "] " + $_) }
 }
 
 $hdr  = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
@@ -299,7 +308,7 @@ function WaitPort($port, $secs, $proc, $tag) {
 }
 $plan = @(
     @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000; bufs = @('Start');                                          wait = 60 },
-    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 900 },
+    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 480 },
     @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003; bufs = @('Connect Session', 'Connect Field', 'Start');     wait = 300 },
     @{ exe = '[4]SvrLogin.exe';   name = 'Login';   port = 8123; bufs = @('Connect Session', 'Start');                      wait = 90 }
 )
