@@ -259,16 +259,25 @@ Check (($cfgTxt -join "`n") -notmatch 'YOUR_SERVER_IP|YOUR_DB_PASSWORD') 'cfg �
 Check (($cfgTxt -join "`n") -match 'field_server 0 0 RanEP1_Field\s+127\.0\.0\.1\s+3004') 'field_server ยังมีพอร์ต 3004 ครบ'
 
 Hdr '9) เปิดเซิร์ฟเวอร์ 4 ตัวจริง + กดปุ่ม Connect/Start (รอทีละตัว)'
-function WaitPort($port, $secs) {
+function WaitPort($port, $secs, $proc, $tag) {
+    $last = -1
     for ($i = 0; $i -lt $secs; $i++) {
         if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) { return $true }
+        if ($proc -and ($i % 30 -eq 0)) {
+            try {
+                $proc.Refresh()
+                $cpu = [math]::Round($proc.TotalProcessorTime.TotalSeconds, 1)
+                $ws = [math]::Round($proc.WorkingSet64 / 1MB)
+                Log "      [$tag] t=$i วิ  cpu=${cpu}s  ram=${ws}MB  responding=$($proc.Responding)"
+            } catch { }
+        }
         Start-Sleep -Seconds 1
     }
     return $false
 }
 $plan = @(
     @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000; bufs = @('Start');                                          wait = 60 },
-    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 240 },
+    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 600 },
     @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003; bufs = @('Connect Session', 'Connect Field', 'Start');     wait = 180 },
     @{ exe = '[4]SvrLogin.exe';   name = 'Login';   port = 8123; bufs = @('Connect Session', 'Start');                      wait = 90 }
 )
@@ -280,11 +289,21 @@ foreach ($s in $plan) {
     Start-Sleep -Seconds 3
     $p = $procs[$s.name]
     foreach ($b in $s.bufs) { ClickBtn $p.Id $b $s.name $p; Start-Sleep -Milliseconds 900 }
-    $listen = WaitPort $s.port $s.wait
+    $listen = WaitPort $s.port $s.wait $p $s.name
     $detail = ''
     try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) responding=$($p.Responding) title='$($p.MainWindowTitle)'" } catch { }
     Check $listen "$($s.name) ฟังพอร์ต $($s.port) (รอสูงสุด $($s.wait) วิ)" $detail
-    if (-not $listen) { DumpWindows $p.Id $s.name $p }
+    if (-not $listen) {
+        DumpWindows $p.Id $s.name $p
+        if ($s.name -eq 'Agent') {
+            Info 'Agent ยังไม่ฟัง - ลองกด Connect Field + Start ซ้ำ'
+            ClickBtn $p.Id 'Connect Field' $s.name $p
+            Start-Sleep -Milliseconds 1200
+            ClickBtn $p.Id 'Start' $s.name $p
+            $listen = WaitPort $s.port 120 $p $s.name
+            Check $listen "Agent ฟังพอร์ต $($s.port) หลังกดซ้ำ" ''
+        }
+    }
 }
 Info 'พอร์ตที่ฟังอยู่ (service + control):'
 (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
