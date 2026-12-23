@@ -29,10 +29,31 @@ public class W32 {
   [DllImport("user32.dll")] static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+  const uint BM_CLICK = 0x00F5;
   delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
   static string Txt(IntPtr h) {
     int n = GetWindowTextLength(h); if (n <= 0) return null;
     var sb = new StringBuilder(n + 2); GetWindowText(h, sb, sb.Capacity); return sb.ToString();
+  }
+  public static string[] ClickAll(uint pid, string want) {
+    var done = new List<string>();
+    string w = want.Replace("&", "").ToLower();
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p == pid) {
+        EnumChildWindows(h, (c, l2) => {
+          var t = Txt(c);
+          if (t != null && t.Replace("&", "").Trim().ToLower() == w) {
+            SendMessage(c, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+            done.Add(want + " (" + t + ")");
+          }
+          return true;
+        }, IntPtr.Zero);
+      }
+      return true;
+    }, IntPtr.Zero);
+    return done.ToArray();
   }
   public static string[] ForPid(uint pid) {
     var res = new List<string>();
@@ -55,6 +76,13 @@ public class W32 {
 '@
 $W32ok = $true
 try { Add-Type -TypeDefinition $win32 -ErrorAction Stop } catch { $W32ok = $false; Log "  เพิ่ม Win32 helper ไม่ได้: $($_.Exception.Message)" }
+function ClickBtn($pid_, $text, $tag) {
+    if (-not $W32ok) { return }
+    try {
+        $r = [W32]::ClickAll([uint32]$pid_, $text)
+        if ($r.Count -gt 0) { Log ("    [" + $tag + "] กดปุ่ม: " + ($r -join ', ')) }
+    } catch { Log ("    [" + $tag + "] กดปุ่ม $text ไม่ได้: " + $_.Exception.Message) }
+}
 function DumpWindows($pid_, $tag) {
     if (-not $W32ok) { return }
     try { [W32]::ForPid([uint32]$pid_) | ForEach-Object { Log ("    [" + $tag + "] " + $_) } } catch { }
@@ -177,7 +205,8 @@ foreach ($db in 'RanUser', 'RanGame1', 'RanLog', 'RanShop') {
     $q = "RESTORE DATABASE [$db] FROM DISK=N'$bak' WITH REPLACE, RECOVERY"
     if ($moves.Count -gt 0) { $q += ', ' + ($moves -join ', ') }
     $r = & $sqlcmd -S $S -E -b -Q $q 2>&1
-    Check ($LASTEXITCODE -eq 0) "restore $db" (($r -join ' | '))
+    $tail = ($r | Where-Object { $_ -match 'processed|Msg |Error' } | Select-Object -Last 2) -join ' | '
+    Check ($LASTEXITCODE -eq 0) "restore $db" $tail
 }
 $r = & $sqlcmd -S $S -U sa -P $env:SA_PW -d RanUser -b -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.tables" 2>&1
 Check ($LASTEXITCODE -eq 0) 'sa อ่านตารางใน RanUser ได้' (($r -join ' ').Trim())
@@ -226,7 +255,7 @@ $cfgTxt | Where-Object { $_ -match '^(server_ip|session_server|field_server|user
 Check (($cfgTxt -join "`n") -notmatch 'YOUR_SERVER_IP|YOUR_DB_PASSWORD') 'cfg ไม่เหลือค่า placeholder แล้ว'
 Check (($cfgTxt -join "`n") -match 'field_server 0 0 RanEP1_Field\s+127\.0\.0\.1\s+3004') 'field_server ยังมีพอร์ต 3004 ครบ'
 
-Hdr '9) เปิดเซิร์ฟเวอร์ 4 ตัวจริง + เช็คพอร์ต'
+Hdr '9) เปิดเซิร์ฟเวอร์ 4 ตัวจริง + กดปุ่มในหน้าต่าง (Connect/Start)'
 $servers = @(
     @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000 },
     @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004 },
@@ -236,23 +265,44 @@ $servers = @(
 $procs = @{}
 foreach ($s in $servers) {
     $exePath = Join-Path $srv $s.exe
-    try { $p = Start-Process -FilePath $exePath -WorkingDirectory $srv -PassThru } catch { Log "  start $($s.name) ไม่ได้: $($_.Exception.Message)"; continue }
-    $procs[$s.name] = $p
-    Start-Sleep -Seconds 4
+    try { $procs[$s.name] = Start-Process -FilePath $exePath -WorkingDirectory $srv -PassThru; Info "เปิด $($s.name) แล้ว (pid=$($procs[$s.name].Id))" }
+    catch { Log "  start $($s.name) ไม่ได้: $($_.Exception.Message)" }
+    Start-Sleep -Seconds 3
+}
+Info 'หน้าต่างของแต่ละตัว (ก่อนกดปุ่ม):'
+foreach ($s in $servers) { if ($procs[$s.name]) { DumpWindows $procs[$s.name].Id $s.name } }
+
+# กดปุ่มตามลำดับ: Session -> Field -> Agent -> Login  (ข้ามปุ่ม Exit)
+foreach ($s in $servers) {
+    $p = $procs[$s.name]
+    if (-not $p) { continue }
+    ClickBtn $p.Id 'Connect Session' $s.name
+    Start-Sleep -Milliseconds 800
+    ClickBtn $p.Id 'Connect Field' $s.name
+    Start-Sleep -Milliseconds 800
+    ClickBtn $p.Id 'Start' $s.name
+    Start-Sleep -Milliseconds 1500
+    try { $p.Refresh(); if ($p.HasExited) { Info "$($s.name) ปิดตัวหลังกดปุ่ม (exit=$($p.ExitCode))" } } catch { }
+}
+
+Info 'รอพอร์ตฟังสูงสุด 60 วิ...'
+foreach ($s in $servers) {
+    $p = $procs[$s.name]
     $listen = $false
     for ($i = 0; $i -lt 60; $i++) {
         if (Get-NetTCPConnection -State Listen -LocalPort $s.port -ErrorAction SilentlyContinue) { $listen = $true; break }
         Start-Sleep -Seconds 1
-        try { $p.Refresh(); if ($p.HasExited) { break } } catch { }
     }
-    $title = ''
-    try { $p.Refresh(); $title = $p.MainWindowTitle } catch { }
-    $detail = "alive=$(-not $p.HasExited)"
-    if ($p.HasExited) { $detail += " exitcode=$($p.ExitCode)" }
-    if ($title) { $detail += " window='$title'" }
-    Check $listen "$($s.name) ฟังพอร์ต $($s.port)" $detail
-    DumpWindows $p.Id $s.name
+    $detail = ''
+    if ($p) {
+        try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) title='$($p.MainWindowTitle)'" } catch { }
+    }
+    Check $listen "$($s.name) ฟังพอร์ต $($s.port) หลังกดปุ่ม Start" $detail
+    if (-not $listen -and $p) { DumpWindows $p.Id $s.name }
 }
+(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+    Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
+    Select-Object LocalAddress, LocalPort, OwningProcess | Format-Table | Out-String) | ForEach-Object { Log $_ }
 
 Hdr '10) เชื่อมต่อ TCP เข้าพอร์ตจริง'
 foreach ($port in 8123, 3000, 3004, 3003) {
