@@ -4,14 +4,18 @@
 
 ---
 
-## 🔗 ไฟล์ client พร้อมใช้ (1.85 GB)
+## 🔗 ไฟล์ client พร้อมใช้ (1.85 GB) — มี 2 ที่ เลือกโหลดที่ถนัดได้เลย
 
-อยู่ที่ **GitHub Release** (ไฟล์เดียว โหลดจบ ไม่ต้องรันสคริปต์):
-**https://github.com/famoh01/ran-ep1-classic/releases/tag/v1.0**
-asset: `Ran-Online-EP1-Classic.zip` (1,847,062,802 ไบต์)
+**1) Google Drive (ไฟล์เดียวจบ ไม่ต้องรวมอะไรเอง)**
+https://drive.google.com/file/d/1dprZhYkad4O2qRhrc_9FSxFStsrqlTnS/view
+`Ran Online EP1 (client พร้อมเล่น).zip` · 1,847,062,787 ไบต์ · md5 `479f08fe5779ef56f84dae104caf3a5e`
 
-> ทำไมไม่ขึ้น Drive: Drive ของ Arena รับอัปโหลดได้ไม่เกิน **100 MB/ไฟล์** แต่ไฟล์นี้ 1.85 GB → ใช้ GitHub Release (รับได้ถึง 2 GiB) แทน
-> วิธีใช้: โหลด zip → แตก → ได้โฟลเดอร์ client ที่ patch แล้วทั้งหมด (แทน `Ran Online.zip` เดิม)
+**2) GitHub Release (สำรอง)**
+https://github.com/famoh01/ran-ep1-classic/releases/tag/v1.0
+asset `Ran-Online-EP1.zip` · 1,847,062,787 ไบต์ · sha256 `e21f8588f432b47b6c0a4d148d949d7c5fc0b908e6282e24ec2e86b88ac0cffd`
+
+> ทั้งสองไฟล์เป็นตัวเดียวกัน (md5/sha ตรงกัน) — โหลด zip → แตก → ได้โฟลเดอร์ client ที่ patch แล้วครบ (แทน `Ran Online.zip` เดิม) ไม่ต้องรันสคริปต์หรือรวมไฟล์ใด ๆ
+> หมายเหตุ: Drive ปกติรับอัปโหลดผ่านเครื่องมือได้ไม่เกิน 100 MB/ไฟล์ แต่ไฟล์นี้ส่งขึ้นด้วยวิธี **resumable session** (สตรีม 33 MB/s) จึงอยู่บน Drive ได้เป็นไฟล์เดียว
 
 ---
 
