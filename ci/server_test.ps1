@@ -450,6 +450,19 @@ try {
 } catch { Log "  อ่าน Event Log ไม่ได้: $($_.Exception.Message)" }
 if ($btMoved) { try { Move-Item -LiteralPath $btOff -Destination $bt -Force } catch { } }
 
+Hdr '9.8) ทดลองตัด data\animation / effect / skinobject ออก (ชุดเดิมไม่มี 3 โฟลเดอร์นี้)'
+$offDirs = @()
+foreach ($d in 'animation', 'effect', 'skinobject') {
+    $src = Join-Path $srv "data\$d"
+    if (Test-Path -LiteralPath $src) {
+        try { Move-Item -LiteralPath $src -Destination "$src.off" -Force; $offDirs += $src; Info "ย้าย data\$d ออกชั่วคราว" } catch { Log "  ย้าย $d ไม่ได้: $($_.Exception.Message)" }
+    }
+}
+$okF = TryField 'no-fx' 75
+Check $okF 'Field ขึ้นได้เมื่อไม่มี animation/effect/skinobject'
+if ($okF) { Info '*** สรุป: Field ต้องการเฉพาะ glogic/level/glogicserver/map - ห้ามใส่ animation/effect/skinobject ***' }
+foreach ($src in $offDirs) { try { Move-Item -LiteralPath "$src.off" -Destination $src -Force } catch { } }
+
 Info 'พอร์ตที่ฟังอยู่ (service + control):'
 (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
     Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
