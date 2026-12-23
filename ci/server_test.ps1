@@ -267,6 +267,41 @@ try{
 $r32 = & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $probe 2>&1
 Check ($r32 -join ' ' -match 'OK') 'โปรแกรม 32-bit ต่อผ่าน DSN RanUser ด้วย sa ได้ (แบบเดียวกับที่เซิร์ฟเวอร์ทำ)' (($r32 -join ' ').Trim())
 
+Hdr '6.5) ดาวน์โหลด game-server.rar (3 GB) จาก Drive + แตก data ของเดิมมาใส่'
+$rarUrl = 'https://drive.usercontent.google.com/download?id=1VbA2du-C5WOwoBos62AQd70_-Rr_gdQq&export=download&confirm=t'
+$rar = Join-Path $env:RUNNER_TEMP 'game-server.rar'
+Copy-Item -LiteralPath (Join-Path $srv 'data\glogic\glogic.rcc') -Destination (Join-Path $env:RUNNER_TEMP 'glogic_patch.rcc') -Force
+Info 'ดาวน์โหลด 3 GB (2-6 นาที)'
+$t0 = Get-Date
+& curl.exe -L --retry 3 --retry-delay 5 -o $rar $rarUrl 2>&1 | Select-Object -Last 2 | ForEach-Object { Log ('    ' + $_) }
+$sz = 0; try { $sz = (Get-Item -LiteralPath $rar).Length } catch { }
+Check ($sz -gt 3000000000) 'ดาวน์โหลด game-server.rar ครบ 3 GB' ("$([math]::Round($sz/1MB)) MB ใน $([int]((Get-Date)-$t0).TotalSeconds) วิ")
+$sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
+if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
+Check (Test-Path -LiteralPath $sevenZip) 'มี 7-Zip บน runner' $sevenZip
+Log '    --- โครงสร้างไฟล์ใน rar (40 บรรทัดแรก) ---'
+& $sevenZip l "-pS.M.CW." $rar 2>&1 | Select-Object -First 40 | ForEach-Object { Log ('    ' + $_) }
+$orig = Join-Path $env:RUNNER_TEMP 'orig'
+Info 'แตกไฟล์ด้วยรหัส S.M.CW.'
+& $sevenZip x -y "-pS.M.CW." "-o$orig" $rar 2>&1 | Select-Object -Last 4 | ForEach-Object { Log ('    ' + $_) }
+$gl = Get-ChildItem -LiteralPath $orig -Recurse -Filter 'glogic.rcc' -ErrorAction SilentlyContinue | Select-Object -First 1
+Check ($null -ne $gl) 'แตกไฟล์ได้ และเจอ glogic.rcc' $(if ($gl) { $gl.FullName } else { '' })
+if ($gl) {
+    $dataSrc = Split-Path -Parent $gl.DirectoryName
+    Info "data ต้นทาง: $dataSrc"
+    Get-ChildItem -LiteralPath $dataSrc -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        $mb = [math]::Round(((Get-ChildItem -LiteralPath $_.FullName -File -Recurse -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum) / 1MB, 1)
+        Log ("    data\" + $_.Name + "  = $mb MB")
+    }
+    $oldData = Join-Path $srv 'data_จากชุดของเรา'
+    if (Test-Path -LiteralPath $oldData) { Remove-Item -LiteralPath $oldData -Recurse -Force -ErrorAction SilentlyContinue }
+    try { Move-Item -LiteralPath (Join-Path $srv 'data') -Destination $oldData -Force } catch { Log "  ย้าย data เดิมไม่ได้: $($_.Exception.Message)" }
+    Copy-Item -LiteralPath (Join-Path $dataSrc '*') -Destination (Join-Path $srv 'data') -Recurse -Force -ErrorAction SilentlyContinue
+    Check (TP "$srv\data\skinobject\skinobject.rcc") 'ได้ data\skinobject\skinobject.rcc จากชุดเดิม (ตัวที่ขาด)'
+    Check (TP "$srv\data\glogic\glogic.rcc") 'ได้ data\glogic\glogic.rcc จากชุดเดิม'
+    Check (TP "$srv\data\map\map.rcc") 'ได้ data\map\map.rcc จากชุดเดิม'
+}
+
 Hdr '7) ตรวจ data ที่ FieldServer บังคับใช้ (ไม่ต้องโหลด client 1.7 GB แล้ว)'
 foreach ($f in 'data\glogic\glogic.rcc', 'data\glogic\level.rcc', 'data\glogicserver\glogicserver.rcc', 'data\map\map.rcc') {
     Check (TP (Join-Path $srv $f)) "มี $f"
@@ -307,6 +342,23 @@ if (Test-Path -LiteralPath (Join-Path $srv '_บันทึก_เปิดเ�
     Get-Content (Join-Path $srv '_บันทึก_เปิดเซิร์ฟเวอร์.txt') | Select-Object -Last 22 | ForEach-Object { Log ("    [log] " + $_) }
 }
 Get-ChildItem (Join-Path $srv 'data') -Directory -ErrorAction SilentlyContinue | ForEach-Object { Log ("    data\: " + $_.Name) }
+
+Hdr '9.5) ทดสอบซ้ำด้วย glogic.rcc ที่แพตช์ EP1 (cap 197 / 64 แมพ)'
+$upNow = @(3000, 3004, 3003, 8123 | Where-Object { Get-NetTCPConnection -State Listen -LocalPort $_ -ErrorAction SilentlyContinue }).Count
+Info "สถานะก่อนทดสอบซ้ำ: $upNow/4 ตัว"
+if ($upNow -ge 3) {
+    Get-Process -Name '*Svr*' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 3
+    $patched = Join-Path $env:RUNNER_TEMP 'glogic_patch.rcc'
+    if (Test-Path -LiteralPath $patched) {
+        Copy-Item -LiteralPath $patched -Destination (Join-Path $srv 'data\glogic\glogic.rcc') -Force
+        Info 'ใส่ glogic.rcc ที่แพตช์ EP1 ทับแล้ว - เปิดเซิร์ฟเวอร์ใหม่'
+        $ssOut2 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ssPath -Ip 127.0.0.1 -WaitField 200 -WaitAgent 120 -WaitLogin 90 2>&1
+        $ssOut2 | ForEach-Object { Log ('    ' + $_) }
+        $up2 = @(3000, 3004, 3003, 8123 | Where-Object { Get-NetTCPConnection -State Listen -LocalPort $_ -ErrorAction SilentlyContinue }).Count
+        Check ($up2 -ge 3) "เซิร์ฟเวอร์ขึ้นด้วย glogic ที่แพตช์ EP1 ($up2/4)"
+    } else { Info 'ไม่พบไฟล์ glogic ที่แพตช์ - ข้ามการทดสอบนี้' }
+} else { Info 'ยังไม่ครบ 3 ตัว - ข้ามการทดสอบซ้ำ' }
 
 Hdr '10) เชื่อมต่อ TCP เข้าพอร์ตจริง (แยก 127.0.0.1 + IP ในเครื่อง)'
 foreach ($port in 8123, 3000, 3004, 3003) {
