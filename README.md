@@ -97,10 +97,10 @@ asset `Ran-Online-EP1.zip` · 1,847,062,787 ไบต์ · sha256 `e21f8588f432
 
 ลงทะเบียนในรีโปนี้ที่โฟลเดอร์ `server/` (สคริปต์ + ผลทดสอบ) ส่วนไฟล์ big binary (exe/data/DB 43 MB) อยู่ใน Drive:
 
-- **Release `v2.0-server`** (ไฟล์ `EP1-Server-oneclick.zip`, 43 MB) — https://github.com/famoh01/ran-ep1-classic/releases/tag/v2.0-server
+- **Release `v2.0-server`** (ไฟล์ `EP1-Server-oneclick.zip`, 46 MB) — https://github.com/famoh01/ran-ep1-classic/releases/tag/v2.0-server
   - ดาวน์โหลดแบบ private repo: `curl -L -H "Authorization: token <TOKEN>" -H "Accept: application/octet-stream" https://api.github.com/repos/famoh01/ran-ep1-classic/releases/assets/926643885 -o EP1-Server-oneclick.zip`
 - สำรองบน Drive — https://drive.google.com/file/d/1sd6I-FZu7PlZBqW1YDHyGPPrjN0YVGDj/view
 - ดับเบิลคลิก **`RUN_EP1.bat`** ไฟล์เดียว → ตั้ง IP/รหัสครั้งแรก → เซิร์ฟเวอร์ 4 ตัวขึ้นตามลำดับ (รอพอร์ตจริง 3000/3004/3003/8123) → เปิดเกมเอง
 - `data\map` (1.4 GB) ไม่ต้องก๊อป — สคริปต์สร้าง junction ไป `client\data\map`
-- ผลทดสอบ: `server/ผลทดสอบเซิร์ฟเวอร์.txt` — **57 PASS / 0 FAIL** (PE x86, ไฟล์ data ที่ exe ขอครบ, rcc เปิดได้, logic แก้ cfg, AES param.ini, จำลอง chain พอร์ตจริง)
+- ผลทดสอบ: `server/ผลทดสอบเซิร์ฟเวอร์.txt` — **73 PASS / 0 FAIL** (PE x86, ไฟล์ data ที่ exe ขอครบ, **DLL ที่ exe เรียกใช้ครบ (mfc71/msvcp71/msvcr71/d3dx9_26/tbb/dbghelp)**, rcc เปิดได้, logic แก้ cfg, AES param.ini, .bak 4 ตัว restore ได้, จำลอง chain พอร์ตจริง)
 - ยังทดสอบใน sandbox ไม่ได้: รัน `.exe` จริง + ต่อ SQL Server (ต้องเครื่อง Windows)

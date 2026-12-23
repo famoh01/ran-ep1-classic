@@ -20,6 +20,12 @@ if exist "cfg\[1]SvrSession.ini" (
     if errorlevel 1 (echo    OK  ตั้งค่า IP/รหัสแล้ว & set /a OK+=1) else (echo    !!  ยังมีค่า YOUR_SERVER_IP/YOUR_DB_PASSWORD - ต้องรัน RUN_EP1.bat ก่อน & set /a BAD+=1)
 ) else (echo    !!  ไม่พบ cfg\ - แตกไฟล์ไม่ครบ & set /a BAD+=1)
 echo.
+echo [2.5] DLL ที่ .exe เรียกใช้ - ขาดตัวเดียว = เปิดไม่ขึ้น
+for %%f in (mfc71.dll msvcp71.dll msvcr71.dll d3dx9_26.dll tbb.dll dbghelp.dll) do (
+    if exist "%%f" (echo    OK  %%~f & set /a OK+=1) else (echo    !!  ไม่พบ %%~f - เซิร์ฟเวอร์จะเปิดไม่ขึ้น & set /a BAD+=1)
+)
+if exist "%WINDIR%\System32\d3dxof.dll" (echo    OK  d3dxof.dll มีใน Windows & set /a OK+=1) else (echo    !!  ไม่มี d3dxof.dll - ติดตั้ง DirectX 9.0c ^(June 2010^) & set /a BAD+=1)
+echo.
 echo [3] data
 for %%f in ("data\glogic\glogic.rcc" "data\glogic\level.rcc" "data\glogic\npctalk\npctalk.rcc" "data\glogic\quest\quest.rcc" "data\glogicserver\glogicserver.rcc" "data\animation\animation.rcc" "data\effect\effect.rcc" "data\effect\char\effectchar.rcc" "data\skinobject\skinobject.rcc") do (
     if exist "%%~f" (echo    OK  %%~f & set /a OK+=1) else (echo    !!  ไม่พบ %%~f & set /a BAD+=1)

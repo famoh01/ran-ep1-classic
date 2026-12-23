@@ -31,8 +31,9 @@
 | `data/glogic/glogic.rcc` | **ตัวแพตช์ EP1 แล้ว** — ไอเทม 10,363 / cap 197 / `wGRADE_MAX` 9 / Extreme ปิด |
 | `data/glogic/level.rcc` `npctalk` `quest` · `data/animation` `effect` `skinobject` · `data/glogicserver` | ข้อมูลที่ `.exe` ขอ (ตรวจจาก strings ในตัว exe แล้ว) |
 | `data/map` | ⛔ ไม่ได้ใส่ในชุด — `RUN_EP1.bat` link ไป `client\data\map` ให้ (ประหยัด 1.4 GB) |
+| `mfc71.dll` `msvcp71.dll` `msvcr71.dll` `d3dx9_26.dll` `tbb.dll` `dbghelp.dll` | **DLL ที่ `.exe` เรียกใช้จริง** (ดึงจาก PE import table) — ถ้าขาดเซิร์ฟเวอร์เปิดไม่ขึ้นทันที · ชุดแรกเดิม **ไม่มี** ตอนนี้ใส่ครบแล้ว |
 | `Database/*.bak` + `*.txt` `*.sql` | ฐานข้อมูล 4 ตัว (ชุดล่าสุด 2021) + สคริปต์/วิธีของเดิม |
-| `ผลทดสอบเซิร์ฟเวอร์.txt` | ผลตรวจ 57 ข้อ (PASS 57 / FAIL 0) |
+| `ผลทดสอบเซิร์ฟเวอร์.txt` | ผลตรวจ 73 ข้อ (PASS 73 / FAIL 0) |
 | `_เครื่องมือ/` | `TEST_ตรวจระบบ.bat` (ตรวจก่อนรัน) · `2_เริ่มเซิร์ฟเวอร์.bat` / `3_หยุดเซิร์ฟเวอร์.bat` (แยกทีละตัว) · `1_ตั้งค่า_IP_และรหัส.bat` · `apply_cfg.ps1` `waitport.ps1` `set_client_ip.ps1` |
 
 ## 🔌 พอร์ต
@@ -48,7 +49,7 @@
 
 ## ✅ ทดสอบมาแล้วอะไร / ยังทดสอบอะไรไม่ได้
 
-**ทดสอบแล้ว (57 ข้อ ผ่านหมด)**
+**ทดสอบแล้ว (73 ข้อ ผ่านหมด)**
 - `.exe` ทั้ง 4 + `BugTrap.dll` เป็น PE x86 32-bit จริง · ขนาดถูก
 - ไฟล์ข้อมูลที่ `.exe` ขอ (ได้จาก strings ในตัว exe: `\Data\GLogic\`, `\Data\GLogicServer\`, `GLogic.rcc`, `Level.rcc`, `NpcTalk\NpcTalk.rcc`, `Quest\Quest.rcc`, `Animation.rcc`, `Effect.rcc`, `EffectChar.rcc`, `SkinObject.rcc`) → **มีครบในชุด**
 - `mapslist.ini` / `period.ini` / `AutoLevelSet.ini` / `ItemMix.ini` อยู่ใน rcc — ไม่ต้องมีไฟล์แยก (ตรวจแล้วว่ามีจริง)
@@ -61,6 +62,15 @@
 - รัน `.exe` จริง — เครื่องที่ผมใช้เป็น Linux ไม่มี Windows/MSSQL
 - ต่อ SQL Server + restore DB จริง
 - เข้าเกมจริง → แนะนำให้รัน `_เครื่องมือ\TEST_ตรวจระบบ.bat` ก่อน (เช็คไฟล์/พอร์ต/SQL) แล้วค่อย `RUN_EP1.bat`
+
+## 🧨 3 จุดที่ทำให้ "เข้าเซิร์ฟเวอร์ไม่ได้" (ตรวจแล้ว/แก้แล้ว)
+| อาการ | สาเหตุ | สถานะ |
+|---|---|---|
+| ดับเบิลคลิก exe แล้วขึ้น *"ไม่พบ mfc71.dll"* / เปิดแล้วหายทันที | `.exe` พึ่ง `mfc71.dll` `msvcp71.dll` `msvcr71.dll` `d3dx9_26.dll` `tbb.dll` `dbghelp.dll` แต่ชุดก่อนหน้าไม่มี | ✅ ใส่ให้แล้ว + `RUN_EP1.bat` ตรวจก่อนเปิด และ `TEST_ตรวจระบบ.bat` ตรวจให้ |
+| `[2]SvrField` / `[3]SvrAgent` เปิดไม่ขึ้นทั้งที่ DLL ครบ | import `d3dxof.dll` ซึ่งเป็นของ **DirectX 9** (ไม่มีในไฟล์เกม) | ⚠️ ถ้าเครื่องไม่มี → ติดตั้ง DirectX 9.0c (June 2010) 1 ครั้ง · สคริปต์จะเตือนให้ |
+| เข้าเกมแล้วค้าง/หลุดที่หน้า login | ยังไม่ restore DB / รหัส `sa` ไม่ตรง / SQL ไม่ได้เปิด / ไฟร์วอลล์ปิดพอร์ต 8123 | ⚠️ ตรวจด้วย `_เครื่องมือ\TEST_ตรวจระบบ.bat` |
+
+**อื่น ๆ ที่ตรวจแล้วว่าไม่ใช่ปัญหา:** client `param.ini` = `LoginAddress 127.0.0.1` + พอร์ต `8123` ตรงกับ `[4]SvrLogin.ini` · `config.ini`/`option.ini` ไม่มี IP/พอร์ตฝังอยู่ · `.bak` ทั้ง 4 เป็น backup SQL Server จริงและมีชื่อ DB `RanUser` `RanGame1` `RanLog` `RanShop` อยู่ข้างใน (restore แล้วได้ชื่อถูก)
 
 ## ⚠️ เรื่องที่ต้องรู้
 - `.exe` ในชุดนี้เป็น **ตัวเดิมของผู้ขาย (2021)** — ถ้าจะใช้แพตช์โค้ด (บล็อก Extreme + บล็อกดรอปของเกิน cap) ต้อง build จาก `ซอส EP7 (แพตช์ EP1 แล้ว).zip` ด้วย `build_Release.bat` บน Windows แล้วเอา exe มาวางทับ

@@ -63,7 +63,20 @@ if errorlevel 1 (echo  [X] แก้ cfg ไม่สำเร็จ & pause & e
 if /i not "%SRVIP%"=="127.0.0.1" %PS% "_เครื่องมือ\set_client_ip.ps1" -ParamPath "%CLIENT%\param.ini" -Ip "%SRVIP%"
 
 rem ---------- 3) เตรียม data (แมพ 1.4 GB link จาก client) ----------
-echo  [3/5] ตรวจ data ...
+echo  [3/5] ตรวจ DLL + data ...
+set "MISSDLL="
+for %%f in (mfc71.dll msvcp71.dll msvcr71.dll d3dx9_26.dll tbb.dll dbghelp.dll) do (
+    if not exist "%%f" set "MISSDLL=!MISSDLL! %%f"
+)
+if defined MISSDLL (
+    echo  [X] ขาด DLL ที่เซิร์ฟเวอร์ต้องใช้:!MISSDLL!
+    echo      ^(DLL พวกนี้อยู่ในชุด zip - แตกไฟล์ให้ครบแล้ววางไว้ข้าง ๆ exe^)
+    pause & exit /b 1
+)
+if not exist "d3dxof.dll" if not exist "%WINDIR%\System32\d3dxof.dll" (
+    echo      [!] เครื่องนี้ไม่มี d3dxof.dll - SvrField/SvrAgent อาจเปิดไม่ขึ้น
+    echo          แก้: ติดตั้ง DirectX 9.0c ^(June 2010^) จากเว็บ Microsoft 1 ครั้ง
+)
 if not exist "data\glogic\glogic.rcc" (
     echo  [X] ไม่พบ data\glogic\glogic.rcc - แตกไฟล์ชุดนี้ไม่ครบ
     pause & exit /b 1

@@ -90,9 +90,29 @@
   PASS  Agent → Field:3004 เชื่อมได้
   PASS  client → Login:8123 เชื่อมได้
 
+[ชั้น 6] DLL ที่ .exe เรียกใช้ (PE import table) — ขาดตัวเดียวเซิร์ฟเวอร์เปิดไม่ขึ้น
+  PASS  [1]SvrSession.exe: DLL ที่ต้องมีข้าง ๆ exe ครบ  (d3dx9_26.dll, mfc71.dll, msvcp71.dll, msvcr71.dll)
+  PASS  [2]SvrField.exe: DLL ที่ต้องมีข้าง ๆ exe ครบ  (d3dx9_26.dll, mfc71.dll, msvcp71.dll, msvcr71.dll, tbb.dll)
+  PASS  [3]SvrAgent.exe: DLL ที่ต้องมีข้าง ๆ exe ครบ  (d3dx9_26.dll, mfc71.dll, msvcp71.dll, msvcr71.dll)
+  PASS  [4]SvrLogin.exe: DLL ที่ต้องมีข้าง ๆ exe ครบ  (d3dx9_26.dll, mfc71.dll, msvcp71.dll, msvcr71.dll)
+  PASS  d3dxof.dll ไม่อยู่ในชุด (เป็นของ DirectX 9) — สคริปต์จะเตือนให้เครื่องที่ไม่มีติดตั้ง DX9  (ตรวจใน %WINDIR%\System32)
+  PASS  mfc71.dll อยู่ในชุดแล้ว  (1,060,864 ไบต์)
+  PASS  msvcp71.dll อยู่ในชุดแล้ว  (499,712 ไบต์)
+  PASS  msvcr71.dll อยู่ในชุดแล้ว  (348,160 ไบต์)
+  PASS  d3dx9_26.dll อยู่ในชุดแล้ว  (2,297,552 ไบต์)
+  PASS  tbb.dll อยู่ในชุดแล้ว  (190,656 ไบต์)
+  PASS  dbghelp.dll อยู่ในชุดแล้ว  (813,568 ไบต์)
+  PASS  BugTrap.dll อยู่ในชุดแล้ว  (230,400 ไบต์)
+
+[ชั้น 7] ไฟล์ฐานข้อมูล .bak (restore ได้จริงไหม)
+  PASS  RanUser.bak: เป็น backup ของ SQL Server จริง และมีชื่อ DB RanUser ข้างใน  (8,798,208 ไบต์)
+  PASS  RanGame1.bak: เป็น backup ของ SQL Server จริง และมีชื่อ DB RanGame1 ข้างใน  (7,004,160 ไบต์)
+  PASS  RanLog.bak: เป็น backup ของ SQL Server จริง และมีชื่อ DB RanLog ข้างใน  (28,499,968 ไบต์)
+  PASS  RanShop.bak: เป็น backup ของ SQL Server จริง และมีชื่อ DB RanShop ข้างใน  (2,408,448 ไบต์)
+
 ========================================================================
- สรุป: PASS 57   FAIL 0
+ สรุป: PASS 73   FAIL 0
 ========================================================================
 
-  หมายเหตุ: ชั้น 1-4 = ตรวจของจริงในชุดไฟล์  |  ชั้น 5 = จำลองบนพอร์ตจริง
+  หมายเหตุ: ชั้น 1,2,6,7 = ตรวจของจริงในชุดไฟล์ | ชั้น 3,4 = ตรรกะสคริปต์ | ชั้น 5 = จำลองบนพอร์ตจริง
   ส่วนที่ทดสอบในเครื่องนี้ไม่ได้: การรัน .exe (ต้อง Windows) และต่อ SQL Server จริง
