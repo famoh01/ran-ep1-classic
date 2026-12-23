@@ -77,6 +77,18 @@ public class W32 {
 $W32ok = $true
 try { Add-Type -TypeDefinition $win32 -ErrorAction Stop } catch { $W32ok = $false; Log "  เพิ่ม Win32 helper ไม่ได้: $($_.Exception.Message)" }
 function IsResp($p) { try { $p.Refresh(); return $p.Responding } catch { return $false } }
+function Shot($tag) {
+    try {
+        if (-not ('System.Windows.Forms.SystemInformation' -as [type])) { Add-Type -AssemblyName System.Windows.Forms, System.Drawing }
+        $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+        $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+        $bmp.Save("$out\shot-$tag.png")
+        $bmp.Dispose(); $g.Dispose()
+        Log "    บันทึกภาพหน้าจอ shot-$tag.png"
+    } catch { Log "    ถ่ายภาพไม่ได้: $($_.Exception.Message)" }
+}
 function ClickBtn($pid_, $text, $tag, $proc) {
     if (-not $W32ok) { return }
     if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] หน้าต่างไม่ตอบสนอง (ค้าง) - ข้ามการกดปุ่ม"); return }
@@ -303,6 +315,8 @@ foreach ($s in $plan) {
             break
         }
     }
+    Start-Sleep -Seconds 2
+    Shot $s.name
     $listen = WaitPort $s.port $s.wait $p $s.name
     $detail = ''
     try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) responding=$($p.Responding) title='$($p.MainWindowTitle)'" } catch { }
