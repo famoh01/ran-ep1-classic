@@ -297,6 +297,10 @@ if ($gl) {
     Get-ChildItem -LiteralPath (Join-Path $dataSrc 'glogic') -File -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { Log ("      " + $_.Name + "  " + [math]::Round($_.Length/1KB) + " KB") }
     Log '    --- ไฟล์ใน data\skinobject ของชุดเดิม ---'
     Get-ChildItem -LiteralPath (Join-Path $dataSrc 'skinobject') -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { Log ("      " + $_.Name) }
+    if (Test-Path (Join-Path $PWD 'ci\CLIENT_MODE')) {
+        . (Join-Path $PWD 'ci\run_client.ps1')
+        exit 0
+    }
     if (Test-Path (Join-Path $PWD 'ci\TOOLKIT_MODE')) {
         Hdr '6.9) ทดสอบ "ชุดตัวช่วย" ที่จะส่งมอบ (patch_cfg.ps1 + start_original.ps1)'
         $gs2 = Join-Path $orig 'game-server'
