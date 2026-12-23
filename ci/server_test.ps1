@@ -86,8 +86,7 @@ public class W32 {
 $W32ok = $true
 try { Add-Type -TypeDefinition $win32 -ErrorAction Stop } catch { $W32ok = $false; Log "  เพิ่ม Win32 helper ไม่ได้: $($_.Exception.Message)" }
 function IsResp($p) { try { $p.Refresh(); return $p.Responding } catch { return $false } }
-function Shot($tag, $proc) {
-    if ($proc -and $W32ok) { try { [W32]::Focus([uint32]$proc.Id); Start-Sleep -Milliseconds 700 } catch { } }
+function Shot($tag) {
     try {
         if (-not ('System.Windows.Forms.SystemInformation' -as [type])) { Add-Type -AssemblyName System.Windows.Forms, System.Drawing }
         $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
@@ -109,18 +108,18 @@ function RunPS($script, $args, $timeoutSec) {
     return ($pr.StandardOutput.ReadToEnd() -split "`r?`n" | Where-Object { $_ -ne '' })
 }
 function ClickBtn($pid_, $text, $tag, $proc) {
+    if (-not $W32ok) { return }
     if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] หน้าต่างไม่ตอบสนอง - ข้ามกดปุ่ม $text"); return }
-    $r = RunPS (Join-Path $PWD 'ci\click_btn.ps1') "-ProcessId $pid_ -Text `"$text`"" 20
-    ($r | Where-Object { $_ -match '^(TOPPROCS|SEEN)=' }) | ForEach-Object { Log ("    [" + $tag + "] " + $_) }
-    if ($r -match 'CLICKED=[1-9]') { Log ("    [" + $tag + "] กดปุ่ม: $text") }
-    elseif ($r -contains 'TIMEOUT') { Log ("    [" + $tag + "] กดปุ่ม $text : หมดเวลา (หน้าต่างไม่ว่าง)") }
-    elseif ($r -match 'CLICKED=0') { Log ("    [" + $tag + "] ไม่พบปุ่ม '$text'") }
-    else { Log ("    [" + $tag + "] กดปุ่ม $text ผลลัพธ์: " + ($r -join ' ')) }
+    try {
+        $r = [W32]::ClickAll([uint32]$pid_, $text)
+        if ($r.Count -gt 0) { Log ("    [" + $tag + "] กดปุ่ม: " + ($r -join ', ')) }
+        else { Log ("    [" + $tag + "] ไม่พบปุ่ม '$text'") }
+    } catch { Log ("    [" + $tag + "] กดปุ่ม $text ไม่ได้: " + $_.Exception.Message) }
 }
 function DumpWindows($pid_, $tag, $proc) {
+    if (-not $W32ok) { return }
     if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] (หน้าต่างไม่ตอบสนอง อ่านข้อความไม่ได้)"); return }
-    $r = RunPS (Join-Path $PWD 'ci\dump_win.ps1') "-ProcessId $pid_" 20
-    $r | ForEach-Object { Log ("    [" + $tag + "] " + $_) }
+    try { [W32]::ForPid([uint32]$pid_) | ForEach-Object { Log ("    [" + $tag + "] " + $_) } } catch { }
 }
 
 $hdr  = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
@@ -336,7 +335,7 @@ foreach ($s in $plan) {
         }
     }
     Start-Sleep -Seconds 2
-    Shot $s.name $p
+    Shot $s.name
     $listen = WaitPort $s.port $s.wait $p $s.name
     $detail = ''
     try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) responding=$($p.Responding) title='$($p.MainWindowTitle)'" } catch { }
