@@ -331,6 +331,30 @@ if ($gl) {
     }
 }
 
+if (Test-Path (Join-Path $PWD 'ci\LIST_ONLY')) {
+    Hdr '6.6) [โหมดสำรวจ] ดูโครงสร้างชุดเซิร์ฟเวอร์เดิม'
+    $gs = Join-Path $orig 'game-server'
+    Log '  --- ไฟล์ที่ root ของ game-server ---'
+    Get-ChildItem -LiteralPath $gs -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { Log ("    " + $_.Name + "  " + [math]::Round($_.Length/1KB) + " KB") }
+    Log '  --- โฟลเดอร์ที่ root ---'
+    Get-ChildItem -LiteralPath $gs -Directory -ErrorAction SilentlyContinue | ForEach-Object { Log ("    " + $_.Name) }
+    Log '  --- cfg ---'
+    Get-ChildItem -LiteralPath (Join-Path $gs 'cfg') -File -ErrorAction SilentlyContinue | ForEach-Object { Log ("    " + $_.Name + "  " + $_.Length + " B") }
+    Log '  --- เนื้อหา cfg ทุกไฟล์ ---'
+    Get-ChildItem -LiteralPath (Join-Path $gs 'cfg') -File -Filter '*.cfg' -ErrorAction SilentlyContinue | ForEach-Object {
+        Log ("  === " + $_.Name + " ===")
+        Get-Content -LiteralPath $_.FullName -ErrorAction SilentlyContinue | Select-Object -First 45 | ForEach-Object { Log ("    " + $_) }
+    }
+    Log '  --- exe ทั้งหมด ---'
+    Get-ChildItem -LiteralPath $gs -Recurse -Filter '*.exe' -ErrorAction SilentlyContinue | Select-Object -First 25 | ForEach-Object { Log ("    " + $_.FullName.Replace($gs, '') + "  " + [math]::Round($_.Length/1KB) + " KB") }
+    Log '  --- ไฟล์ .ini/.txt ที่ root หรือ cfg ---'
+    Get-ChildItem -LiteralPath $gs -Recurse -Include '*.ini', '*.txt' -ErrorAction SilentlyContinue | Select-Object -First 30 | ForEach-Object { Log ("    " + $_.FullName.Replace($gs, '')) }
+    Log '  --- db folder ---'
+    Get-ChildItem -LiteralPath (Join-Path $gs 'db') -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object { Log ("    " + $_.Name + "  " + [math]::Round($_.Length/1MB) + " MB") }
+    $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
+    exit 0
+}
+
 Hdr '7) ตรวจ data ที่ FieldServer บังคับใช้ (ไม่ต้องโหลด client 1.7 GB แล้ว)'
 foreach ($f in 'data\glogic\glogic.rcc', 'data\glogic\level.rcc', 'data\glogicserver\glogicserver.rcc', 'data\map\map.rcc') {
     Check (TP (Join-Path $srv $f)) "มี $f"
