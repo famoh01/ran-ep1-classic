@@ -84,4 +84,14 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
+Hdr 'C4) ล็อกอินอัตโนมัติ (คลิก + พิมพ์)'
+$gi = Join-Path $PWD 'ci\gui_input.ps1'
+function GI($args2) { $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $gi @args2 2>&1; Log ('    > ' + ($o -join ' ')) }
+GI @('-Mode', 'clicktype', '-X', '500', '-Y', '292', '-Text', 'test01')
+Start-Sleep -Seconds 1; Shot 'login-id'
+GI @('-Mode', 'clicktype', '-X', '500', '-Y', '485', '-Text', 'test1234')
+Start-Sleep -Seconds 1; Shot 'login-pw'
+GI @('-Mode', 'key', '-X', '13')
+Start-Sleep -Seconds 3; Shot 'login-enter'
+foreach ($k in 1..8) { Start-Sleep -Seconds 5; Shot ('after-' + ($k * 5)) }
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
