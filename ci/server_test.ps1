@@ -293,13 +293,42 @@ if ($gl) {
         $mb = [math]::Round(((Get-ChildItem -LiteralPath $_.FullName -File -Recurse -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum) / 1MB, 1)
         Log ("    data\" + $_.Name + "  = $mb MB")
     }
-    $oldData = Join-Path $srv 'data_จากชุดของเรา'
+    Log '    --- ไฟล์ใน data\glogic ของชุดเดิม ---'
+    Get-ChildItem -LiteralPath (Join-Path $dataSrc 'glogic') -File -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { Log ("      " + $_.Name + "  " + [math]::Round($_.Length/1KB) + " KB") }
+    Log '    --- ไฟล์ใน data\skinobject ของชุดเดิม ---'
+    Get-ChildItem -LiteralPath (Join-Path $dataSrc 'skinobject') -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { Log ("      " + $_.Name) }
+    $oldData = Join-Path $srv 'data_ของเราเดิม'
     if (Test-Path -LiteralPath $oldData) { Remove-Item -LiteralPath $oldData -Recurse -Force -ErrorAction SilentlyContinue }
     try { Move-Item -LiteralPath (Join-Path $srv 'data') -Destination $oldData -Force } catch { Log "  ย้าย data เดิมไม่ได้: $($_.Exception.Message)" }
-    Copy-Item -LiteralPath (Join-Path $dataSrc '*') -Destination (Join-Path $srv 'data') -Recurse -Force -ErrorAction SilentlyContinue
-    Check (TP "$srv\data\skinobject\skinobject.rcc") 'ได้ data\skinobject\skinobject.rcc จากชุดเดิม (ตัวที่ขาด)'
-    Check (TP "$srv\data\glogic\glogic.rcc") 'ได้ data\glogic\glogic.rcc จากชุดเดิม'
-    Check (TP "$srv\data\map\map.rcc") 'ได้ data\map\map.rcc จากชุดเดิม'
+    New-Item -ItemType Directory -Path (Join-Path $srv 'data') -Force -ErrorAction SilentlyContinue | Out-Null
+    Copy-Item -Path (Join-Path $dataSrc '*') -Destination (Join-Path $srv 'data') -Recurse -Force -ErrorAction SilentlyContinue
+    Check (TP "$srv\data\glogic\glogic.rcc") 'คัดลอก data ของชุดเดิมแล้ว'
+    Check (TP "$srv\data\skinobject\skinobject.rcc") 'ได้ data\skinobject\skinobject.rcc (ตัวที่ขาด)'
+    # เติมไฟล์ที่ชุดเดิมไม่มี ให้ FieldServer ครบตามที่มันขอ
+    $fill = @(
+        @{ f = 'glogic\level.rcc';               s = 'glogic\level.rcc' },
+        @{ f = 'glogicserver\glogicserver.rcc';  s = 'glogicserver\glogicserver.rcc' },
+        @{ f = 'map\map.rcc';                    s = 'map\map.rcc' }
+    )
+    foreach ($x in $fill) {
+        $dst = Join-Path $srv ("data\" + $x.f)
+        if (-not (Test-Path -LiteralPath $dst)) {
+            $srcF = Join-Path $oldData $x.s
+            if (Test-Path -LiteralPath $srcF) {
+                New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force -ErrorAction SilentlyContinue | Out-Null
+                Copy-Item -LiteralPath $srcF -Destination $dst -Force -ErrorAction SilentlyContinue
+                Info ("เติมไฟล์ที่ชุดเดิมไม่มี: " + $x.f)
+            } else { Log ("  ไม่มีต้นฉบับให้เติม: " + $x.f) }
+        }
+    }
+    Log '    --- สรุป data ที่ใช้ทดสอบ ---'
+    foreach ($d in 'glogic', 'glogicserver', 'map', 'skinobject', 'skin', 'skeleton', 'piece') {
+        $p0 = Join-Path $srv ("data\" + $d)
+        if (Test-Path -LiteralPath $p0) {
+            $cnt = (Get-ChildItem -LiteralPath $p0 -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
+            Log ("      data\" + $d + " : $cnt ไฟล์")
+        } else { Log ("      data\" + $d + " : ไม่มี") }
+    }
 }
 
 Hdr '7) ตรวจ data ที่ FieldServer บังคับใช้ (ไม่ต้องโหลด client 1.7 GB แล้ว)'
