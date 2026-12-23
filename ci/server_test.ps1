@@ -297,6 +297,24 @@ if ($gl) {
     Get-ChildItem -LiteralPath (Join-Path $dataSrc 'glogic') -File -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { Log ("      " + $_.Name + "  " + [math]::Round($_.Length/1KB) + " KB") }
     Log '    --- ไฟล์ใน data\skinobject ของชุดเดิม ---'
     Get-ChildItem -LiteralPath (Join-Path $dataSrc 'skinobject') -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { Log ("      " + $_.Name) }
+    if (Test-Path (Join-Path $PWD 'ci\TOOLKIT_MODE')) {
+        Hdr '6.9) ทดสอบ "ชุดตัวช่วย" ที่จะส่งมอบ (patch_cfg.ps1 + start_original.ps1)'
+        $gs2 = Join-Path $orig 'game-server'
+        Info '6.9.1 เขียน IP/รหัสลง cfg ด้วย patch_cfg.ps1'
+        & (Join-Path $PWD 'toolkit\_เครื่องมือ\patch_cfg.ps1') -ServerDir $gs2 -Ip '127.0.0.1' -Pw $env:SA_PW 2>&1 | ForEach-Object { Log ('    ' + $_) }
+        Check ((Get-Content -LiteralPath (Join-Path $gs2 'cfg\[2].ServerField.cfg') -Raw) -match '127\.0\.0\.1') 'patch_cfg.ps1 เขียน IP ลง cfg ได้'
+        Info '6.9.2 เปิดเซิร์ฟเวอร์ด้วย start_original.ps1'
+        & (Join-Path $PWD 'toolkit\_เครื่องมือ\start_original.ps1') -ServerDir $gs2 -Ip '127.0.0.1' -WaitSession 45 -WaitField 240 -WaitAgent 150 -WaitLogin 90 2>&1 | ForEach-Object { Log ('    ' + $_) }
+        $rc2 = $LASTEXITCODE
+        Check ($rc2 -eq 0) 'start_original.ps1 คืนค่า 0 (ครบ 4 ตัว)' ("rc=$rc2")
+        foreach ($pt2 in 6000, 6103, 6104, 6161) {
+            $okl = [bool](Get-NetTCPConnection -State Listen -LocalPort $pt2 -ErrorAction SilentlyContinue)
+            Check $okl "พอร์ต $pt2 เปิด (จากชุดตัวช่วย)"
+        }
+        Shot 'toolkit-run'
+        $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
+        exit 0
+    }
     if (Test-Path (Join-Path $PWD 'ci\ORIG_MODE')) {
         Info 'โหมด ORIG: ข้ามการคัดลอก data - จะรันชุดเซิร์ฟเวอร์เดิมทั้งชุด'
         . (Join-Path $PWD 'ci\run_orig.ps1')
