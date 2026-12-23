@@ -297,6 +297,11 @@ if ($gl) {
     Get-ChildItem -LiteralPath (Join-Path $dataSrc 'glogic') -File -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { Log ("      " + $_.Name + "  " + [math]::Round($_.Length/1KB) + " KB") }
     Log '    --- ไฟล์ใน data\skinobject ของชุดเดิม ---'
     Get-ChildItem -LiteralPath (Join-Path $dataSrc 'skinobject') -ErrorAction SilentlyContinue | Select-Object -First 12 | ForEach-Object { Log ("      " + $_.Name) }
+    if (Test-Path (Join-Path $PWD 'ci\ORIG_MODE')) {
+        Info 'โหมด ORIG: ข้ามการคัดลอก data - จะรันชุดเซิร์ฟเวอร์เดิมทั้งชุด'
+        . (Join-Path $PWD 'ci\run_orig.ps1')
+        exit 0
+    }
     $oldData = Join-Path $srv 'data_ของเราเดิม'
     if (Test-Path -LiteralPath $oldData) { Remove-Item -LiteralPath $oldData -Recurse -Force -ErrorAction SilentlyContinue }
     try { Move-Item -LiteralPath (Join-Path $srv 'data') -Destination $oldData -Force } catch { Log "  ย้าย data เดิมไม่ได้: $($_.Exception.Message)" }
