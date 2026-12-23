@@ -227,7 +227,7 @@ $r = & $sqlcmd -S $S -U sa -P $env:SA_PW -d RanUser -b -Q "SET NOCOUNT ON; SELEC
 Check ($LASTEXITCODE -eq 0) 'sa อ่านตารางใน RanUser ได้' (($r -join ' ').Trim())
 
 Hdr '6) ODBC DSN 32-bit + ทดสอบต่อจากโปรแกรม 32-bit จริง'
-foreach ($n in 'RanUser', 'RanLog') {
+foreach ($n in 'RanUser', 'RanLog', 'RanGame1', 'RanShop') {
     $has = $null
     try { $has = Get-OdbcDsn -Name $n -DsnType System -Platform '32-bit' -ErrorAction Stop } catch { }
     if (-not $has) {
