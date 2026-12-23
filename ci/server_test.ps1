@@ -258,56 +258,40 @@ $cfgTxt | Where-Object { $_ -match '^(server_ip|session_server|field_server|user
 Check (($cfgTxt -join "`n") -notmatch 'YOUR_SERVER_IP|YOUR_DB_PASSWORD') 'cfg ไม่เหลือค่า placeholder แล้ว'
 Check (($cfgTxt -join "`n") -match 'field_server 0 0 RanEP1_Field\s+127\.0\.0\.1\s+3004') 'field_server ยังมีพอร์ต 3004 ครบ'
 
-Hdr '9) เปิดเซิร์ฟเวอร์ 4 ตัวจริง + กดปุ่มในหน้าต่าง (Connect/Start)'
-$servers = @(
-    @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000 },
-    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004 },
-    @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003 },
-    @{ exe = '[4]SvrLogin.exe';   name = 'Login';   port = 8123 }
-)
-$procs = @{}
-foreach ($s in $servers) {
-    $exePath = Join-Path $srv $s.exe
-    try { $procs[$s.name] = Start-Process -FilePath $exePath -WorkingDirectory $srv -PassThru; Info "เปิด $($s.name) แล้ว (pid=$($procs[$s.name].Id))" }
-    catch { Log "  start $($s.name) ไม่ได้: $($_.Exception.Message)" }
-    Start-Sleep -Seconds 3
-}
-Info 'หน้าต่างของแต่ละตัว (ก่อนกดปุ่ม):'
-foreach ($s in $servers) { if ($procs[$s.name]) { DumpWindows $procs[$s.name].Id $s.name $procs[$s.name] } }
-
-# กดปุ่มตามลำดับ: Session -> Field -> Agent -> Login  (ข้ามปุ่ม Exit)
-foreach ($s in $servers) {
-    $p = $procs[$s.name]
-    if (-not $p) { continue }
-    ClickBtn $p.Id 'Connect Session' $s.name $p
-    Start-Sleep -Milliseconds 800
-    ClickBtn $p.Id 'Connect Field' $s.name $p
-    Start-Sleep -Milliseconds 800
-    ClickBtn $p.Id 'Start' $s.name $p
-    Start-Sleep -Milliseconds 1500
-    try { $p.Refresh(); if ($p.HasExited) { Info "$($s.name) ปิดตัวหลังกดปุ่ม (exit=$($p.ExitCode))" } } catch { }
-}
-
-Info 'รอพอร์ตฟังสูงสุด 60 วิ...'
-foreach ($s in $servers) {
-    $p = $procs[$s.name]
-    $listen = $false
-    for ($i = 0; $i -lt 60; $i++) {
-        if (Get-NetTCPConnection -State Listen -LocalPort $s.port -ErrorAction SilentlyContinue) { $listen = $true; break }
+Hdr '9) เปิดเซิร์ฟเวอร์ 4 ตัวจริง + กดปุ่ม Connect/Start (รอทีละตัว)'
+function WaitPort($port, $secs) {
+    for ($i = 0; $i -lt $secs; $i++) {
+        if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) { return $true }
         Start-Sleep -Seconds 1
     }
-    $detail = ''
-    if ($p) {
-        try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) title='$($p.MainWindowTitle)'" } catch { }
-    }
-    Check $listen "$($s.name) ฟังพอร์ต $($s.port) หลังกดปุ่ม Start" $detail
-    if (-not $listen -and $p) { DumpWindows $p.Id $s.name $p }
+    return $false
 }
+$plan = @(
+    @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000; bufs = @('Start');                                          wait = 60 },
+    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 240 },
+    @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003; bufs = @('Connect Session', 'Connect Field', 'Start');     wait = 180 },
+    @{ exe = '[4]SvrLogin.exe';   name = 'Login';   port = 8123; bufs = @('Connect Session', 'Start');                      wait = 90 }
+)
+$procs = @{}
+foreach ($s in $plan) {
+    $exePath = Join-Path $srv $s.exe
+    try { $procs[$s.name] = Start-Process -FilePath $exePath -WorkingDirectory $srv -PassThru; Info "เปิด $($s.name) (pid=$($procs[$s.name].Id))" }
+    catch { Log "  start $($s.name) ไม่ได้: $($_.Exception.Message)"; continue }
+    Start-Sleep -Seconds 3
+    $p = $procs[$s.name]
+    foreach ($b in $s.bufs) { ClickBtn $p.Id $b $s.name $p; Start-Sleep -Milliseconds 900 }
+    $listen = WaitPort $s.port $s.wait
+    $detail = ''
+    try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) responding=$($p.Responding) title='$($p.MainWindowTitle)'" } catch { }
+    Check $listen "$($s.name) ฟังพอร์ต $($s.port) (รอสูงสุด $($s.wait) วิ)" $detail
+    if (-not $listen) { DumpWindows $p.Id $s.name $p }
+}
+Info 'พอร์ตที่ฟังอยู่ (service + control):'
 (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
     Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
-    Select-Object LocalAddress, LocalPort, OwningProcess | Format-Table | Out-String) | ForEach-Object { Log $_ }
+    Select-Object LocalAddress, LocalPort, OwningProcess | Sort-Object LocalPort | Format-Table | Out-String) | ForEach-Object { Log $_ }
 
-Hdr '10) เชื่อมต่อ TCP เข้าพอร์ตจริง'
+Hdr '10) เชื่อมต่อ TCP เข้าพอร์ตจริง (แยก 127.0.0.1 + IP ในเครื่อง)'
 foreach ($port in 8123, 3000, 3004, 3003) {
     $ok = $false
     try {
