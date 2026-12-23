@@ -377,8 +377,7 @@ foreach ($s in $plan) {
         }
     }
 }
-if ($true) {
-    Hdr '9.5) ทดลอง: ปิด Field แล้วย้าย data\map ออก เพื่อดูว่า crash เกิดจากแมพของ client EP7 หรือไม่'
+Hdr '9.5) ทดลอง: ปิด Field แล้วย้าย data\map ออก เพื่อดูว่า crash เกิดจากแมพของ client EP7 หรือไม่'
 if (-not (Get-NetTCPConnection -State Listen -LocalPort 3004 -ErrorAction SilentlyContinue)) {
     if ($procs['Field'] -and -not $procs['Field'].HasExited) { try { Stop-Process -Id $procs['Field'].Id -Force } catch { } }
     Start-Sleep -Seconds 2
