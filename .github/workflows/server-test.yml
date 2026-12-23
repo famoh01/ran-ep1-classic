@@ -1,0 +1,41 @@
+name: ทดสอบเซิร์ฟเวอร์ EP1 (Windows runner)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ci/**'
+      - '.github/workflows/server-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  server-test:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      SA_PW: 'RanEp1!Pass2026'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ข้อมูล runner
+        shell: pwsh
+        run: |
+          Write-Host "OS: $((Get-CimInstance Win32_OperatingSystem).Caption)"
+          Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
+          Get-PSDrive C | Select-Object Used,Free | Format-List
+
+      - name: รันชุดทดสอบ
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./ci/server_test.ps1
+
+      - name: อัปโหลดผลทดสอบ + log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-test-report
+          path: out/**
+          if-no-files-found: warn
