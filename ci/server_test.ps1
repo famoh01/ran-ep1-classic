@@ -277,7 +277,7 @@ function WaitPort($port, $secs, $proc, $tag) {
 }
 $plan = @(
     @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000; bufs = @('Start');                                          wait = 60 },
-    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 600 },
+    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 180 },
     @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003; bufs = @('Connect Session', 'Connect Field', 'Start');     wait = 180 },
     @{ exe = '[4]SvrLogin.exe';   name = 'Login';   port = 8123; bufs = @('Connect Session', 'Start');                      wait = 90 }
 )
@@ -342,6 +342,22 @@ try {
     Log '    บันทึก screenshot.png'
 } catch { Log "    screenshot ไม่ได้: $($_.Exception.Message)" }
 foreach ($k in $procs.Keys) { try { if (-not $procs[$k].HasExited) { Stop-Process -Id $procs[$k].Id -Force -ErrorAction SilentlyContinue } } catch { } }
+
+Hdr '11.5) Windows Event Log + CrashDumps (หาสาเหตุที่ Field/Agent ไม่ขึ้น)'
+foreach ($nm in 'SvrField', 'SvrAgent', 'SvrSession', 'SvrLogin') {
+    try {
+        $ev = Get-WinEvent -LogName Application -MaxEvents 400 -ErrorAction Stop |
+              Where-Object { $_.Message -match $nm -and $_.LevelDisplayName -in 'Error', 'Warning' } |
+              Select-Object -First 3
+        foreach ($e in $ev) { Log ("    [" + $nm + "] " + $e.TimeCreated + " id=" + $e.Id + " :: " + (($e.Message -split "`n")[0..2] -join ' / ')) }
+        if (-not $ev) { Info "$nm : ไม่มี error ใน Event Log" }
+    } catch { Log "    อ่าน Event Log ไม่ได้: $($_.Exception.Message)" }
+}
+foreach ($d in "$env:LOCALAPPDATA\CrashDumps", "$env:ProgramData\Microsoft\Windows\WER\ReportArchive") {
+    if (Test-Path $d) {
+        Get-ChildItem $d -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { Log ("    dump: " + $_.FullName) }
+    }
+}
 
 Hdr 'สรุป'
 Log ("  PASS = $script:pass   FAIL = $script:fail")
