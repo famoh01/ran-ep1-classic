@@ -434,6 +434,22 @@ if (-not $okD) {
 Copy-Item -LiteralPath "$gPath.patchbak" -Destination $gPath -Force -ErrorAction SilentlyContinue
 Copy-Item -LiteralPath "$gsPath.patchbak" -Destination $gsPath -Force -ErrorAction SilentlyContinue
 
+Hdr '9.7) ปิด BugTrap แล้วปล่อยให้ WER เก็บ dump (หาโมดูลที่ crash)'
+$bt = Join-Path $srv 'BugTrap.dll'
+$btOff = Join-Path $srv 'BugTrap.dll.off'
+$btMoved = $false
+if (Test-Path -LiteralPath $bt) { try { Move-Item -LiteralPath $bt -Destination $btOff -Force; $btMoved = $true; Info 'เปลี่ยนชื่อ BugTrap.dll -> BugTrap.dll.off' } catch { Log "  ย้ายไม่ได้: $($_.Exception.Message)" } }
+Get-ChildItem 'C:\dumps' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+$okBT = TryField 'no-bugtrap' 75
+Check $okBT 'Field ขึ้นได้เมื่อปิด BugTrap'
+Get-ChildItem 'C:\dumps' -ErrorAction SilentlyContinue | ForEach-Object { Log ("  dump: " + $_.Name + "  " + [math]::Round($_.Length/1MB) + " MB") }
+try {
+    Get-WinEvent -LogName Application -MaxEvents 60 -ErrorAction Stop |
+      Where-Object { $_.Id -in 1000, 1001, 1026 -and $_.Message -match 'SvrField|SvrAgent' } |
+      Select-Object -First 4 | ForEach-Object { Log ("  [EVT " + $_.Id + "] " + (($_.Message -split "`r?`n") | Where-Object { $_ -match 'Faulting|Exception|module|code' } | Select-Object -First 5 | ForEach-Object { $_.Trim() }) -join ' | ') }
+} catch { Log "  อ่าน Event Log ไม่ได้: $($_.Exception.Message)" }
+if ($btMoved) { try { Move-Item -LiteralPath $btOff -Destination $bt -Force } catch { } }
+
 Info 'พอร์ตที่ฟังอยู่ (service + control):'
 (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
     Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
