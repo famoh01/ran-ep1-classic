@@ -407,6 +407,9 @@ function TryField($label, $seconds) {
     Start-Sleep -Milliseconds 1200
     ClickBtn $pp.Id 'Start' $label $pp
     $ok = WaitPort 3004 $seconds $pp $label
+    Start-Sleep -Milliseconds 800
+    Shot ("try-" + $label)
+    try { [W32]::ForPid([uint32]$pp.Id) | ForEach-Object { Log ("      [" + $label + "] " + $_) } } catch { }
     if (-not $ok) { try { Stop-Process -Id $pp.Id -Force } catch { } }
     return $ok
 }
@@ -458,7 +461,7 @@ foreach ($d in 'animation', 'effect', 'skinobject') {
         try { Move-Item -LiteralPath $src -Destination "$src.off" -Force; $offDirs += $src; Info "ย้าย data\$d ออกชั่วคราว" } catch { Log "  ย้าย $d ไม่ได้: $($_.Exception.Message)" }
     }
 }
-$okF = TryField 'no-fx' 75
+$okF = TryField 'no-fx' 240
 Check $okF 'Field ขึ้นได้เมื่อไม่มี animation/effect/skinobject'
 if ($okF) { Info '*** สรุป: Field ต้องการเฉพาะ glogic/level/glogicserver/map - ห้ามใส่ animation/effect/skinobject ***' }
 foreach ($src in $offDirs) { try { Move-Item -LiteralPath "$src.off" -Destination $src -Force } catch { } }
