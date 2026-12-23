@@ -26,6 +26,14 @@ jobs:
           Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
           Get-PSDrive C | Select-Object Used,Free | Format-List
 
+      - name: แคชไฟล์ rar จาก Drive (ไม่ต้องโหลดซ้ำทุกครั้ง)
+        uses: actions/cache@v4
+        with:
+          path: |
+            D:\a\_temp\game-server.rar
+            D:\a\_temp\game-client.rar
+          key: rar-cache-v1
+
       - name: รันชุดทดสอบ
         shell: pwsh
         env:

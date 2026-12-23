@@ -271,9 +271,25 @@ Hdr '6.5) ดาวน์โหลด game-server.rar (3 GB) จาก Drive + �
 $rarUrl = 'https://drive.usercontent.google.com/download?id=1VbA2du-C5WOwoBos62AQd70_-Rr_gdQq&export=download&confirm=t'
 $rar = Join-Path $env:RUNNER_TEMP 'game-server.rar'
 Copy-Item -LiteralPath (Join-Path $srv 'data\glogic\glogic.rcc') -Destination (Join-Path $env:RUNNER_TEMP 'glogic_patch.rcc') -Force
-Info 'ดาวน์โหลด 3 GB (2-6 นาที)'
-$t0 = Get-Date
-& curl.exe -L --retry 3 --retry-delay 5 -o $rar $rarUrl 2>&1 | Select-Object -Last 2 | ForEach-Object { Log ('    ' + $_) }
+$sz = 0; try { $sz = (Get-Item -LiteralPath $rar).Length } catch { }
+if ($sz -gt 3000000000) {
+    Info ("มีไฟล์ในแคชแล้ว " + [math]::Round($sz/1MB) + " MB - ข้ามการดาวน์โหลด")
+} else {
+    $urls = @(
+        'https://drive.usercontent.google.com/download?id=1VbA2du-C5WOwoBos62AQd70_-Rr_gdQq&export=download&confirm=t',
+        'https://drive.google.com/uc?export=download&id=1VbA2du-C5WOwoBos62AQd70_-Rr_gdQq&confirm=t',
+        'https://drive.usercontent.google.com/download?id=1VbA2du-C5WOwoBos62AQd70_-Rr_gdQq&export=download&confirm=t'
+    )
+    $t0 = Get-Date
+    foreach ($u in $urls) {
+        Info "ดาวน์โหลด 3 GB (2-6 นาที): $u"
+        & curl.exe -L --retry 4 --retry-delay 8 --retry-all-errors --max-time 1800 -A 'Mozilla/5.0' -o $rar $u 2>&1 | Select-Object -Last 1 | ForEach-Object { Log ('    ' + $_) }
+        $sz = 0; try { $sz = (Get-Item -LiteralPath $rar).Length } catch { }
+        if ($sz -gt 3000000000) { break }
+        Log ("    ได้ " + [math]::Round($sz/1MB) + " MB - ลอง URL ถัดไป")
+        Start-Sleep -Seconds 20
+    }
+}
 $sz = 0; try { $sz = (Get-Item -LiteralPath $rar).Length } catch { }
 Check ($sz -gt 3000000000) 'ดาวน์โหลด game-server.rar ครบ 3 GB' ("$([math]::Round($sz/1MB)) MB ใน $([int]((Get-Date)-$t0).TotalSeconds) วิ")
 $sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
