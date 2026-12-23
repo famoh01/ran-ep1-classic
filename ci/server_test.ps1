@@ -267,20 +267,13 @@ try{
 $r32 = & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $probe 2>&1
 Check ($r32 -join ' ' -match 'OK') 'โปรแกรม 32-bit ต่อผ่าน DSN RanUser ด้วย sa ได้ (แบบเดียวกับที่เซิร์ฟเวอร์ทำ)' (($r32 -join ' ').Trim())
 
-Hdr '7) เตรียม data\map จาก client'
-$mapOk = TP "$srv\data\map\w_city_01.wld"
-if (-not $mapOk -and $clientAsset) {
-    Info "ดาวน์โหลด client $([math]::Round($clientAsset.size/1MB)) MB"
-    $cz = Join-Path $env:RUNNER_TEMP 'client.zip'
-    try {
-        Invoke-WebRequest -Uri $clientAsset.url -Headers $dl -OutFile $cz
-        $sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
-        if (-not $sevenZip) { $sevenZip = 'C:\Program Files\7-Zip\7z.exe' }
-        & $sevenZip x -y "-o$srv" $cz 'data\map\*' 2>&1 | Select-Object -Last 2 | ForEach-Object { Log ('    ' + $_) }
-    } catch { Log "  ดาวน์โหลด/แตก client ไม่ได้: $($_.Exception.Message)" }
-    $mapOk = TP "$srv\data\map\w_city_01.wld"
+Hdr '7) ตรวจ data ที่ FieldServer บังคับใช้ (ไม่ต้องโหลด client 1.7 GB แล้ว)'
+foreach ($f in 'data\glogic\glogic.rcc', 'data\glogic\level.rcc', 'data\glogicserver\glogicserver.rcc', 'data\map\map.rcc') {
+    Check (TP (Join-Path $srv $f)) "มี $f"
 }
-Check $mapOk 'มี data\map (ไฟล์ .wld) ให้ FieldServer'
+$skinOk = TP "$srv\data\skinobject\skinobject.rcc"
+Info ("data\skinobject\skinobject.rcc : " + $(if ($skinOk) { 'มี (ชุดผู้ใช้ต้องนำเข้าจาก game-server.rar)' } else { 'ไม่มี - Field จะขึ้น Skin File Load Fail (คาดไว้)' }))
+if ($clientAsset) { Info ("client บน release มีอยู่จริง: " + [math]::Round($clientAsset.size/1MB) + " MB (ไม่ได้ดาวน์โหลดในเทสต์นี้)") }
 
 Hdr '8) เขียน IP/รหัสลง cfg ด้วยสคริปต์ของชุดจริง'
 & "$srv\_เครื่องมือ\apply_cfg.ps1" -Ip '127.0.0.1' -Pw $env:SA_PW
@@ -289,197 +282,31 @@ $cfgTxt | Where-Object { $_ -match '^(server_ip|session_server|field_server|user
 Check (($cfgTxt -join "`n") -notmatch 'YOUR_SERVER_IP|YOUR_DB_PASSWORD') 'cfg ไม่เหลือค่า placeholder แล้ว'
 Check (($cfgTxt -join "`n") -match 'field_server 0 0 RanEP1_Field\s+127\.0\.0\.1\s+3004') 'field_server ยังมีพอร์ต 3004 ครบ'
 
-Hdr '9) เปิดเซิร์ฟเวอร์ 4 ตัวจริง + กดปุ่ม Connect/Start (รอทีละตัว)'
-function WaitPort($port, $secs, $proc, $tag) {
-    $last = -1
-    for ($i = 0; $i -lt $secs; $i++) {
-        if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) { return $true }
-        if ($proc -and ($i % 10 -eq 0) -and (CrashDlg $proc.Id)) {
-            Log "      [$tag] *** พบ dialog BugTrap (crash) ที่ t=$i วิ ***"
-            try { [W32]::ClickAll([uint32]$proc.Id, 'More') | Out-Null } catch { }
-            Start-Sleep -Seconds 3
-            try { [W32]::ForPid([uint32]$proc.Id) | ForEach-Object { Log ("      [$tag] " + $_) } } catch { }
-            Start-Sleep -Milliseconds 500
-            Shot "$tag-crash"
-            return $false
-        }
-        if ($proc -and ($i % 30 -eq 0)) {
-            try {
-                $proc.Refresh()
-                $cpu = [math]::Round($proc.TotalProcessorTime.TotalSeconds, 1)
-                $ws = [math]::Round($proc.WorkingSet64 / 1MB)
-                Log "      [$tag] t=$i วิ  cpu=${cpu}s  ram=${ws}MB  responding=$($proc.Responding)"
-            } catch { }
-        }
-        Start-Sleep -Seconds 1
-    }
-    return $false
+Hdr '9) เปิดเซิร์ฟเวอร์ 4 ตัว ด้วยสคริปต์จริงของชุดส่งมอบ (_เครื่องมือ\start_servers.ps1)'
+$ssPath = Join-Path $srv '_เครื่องมือ\start_servers.ps1'
+if (-not (Test-Path -LiteralPath $ssPath)) {
+    $hit = Get-ChildItem -LiteralPath $srv -Recurse -Filter 'start_servers.ps1' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($hit) { $ssPath = $hit.FullName; Info "เจอสคริปต์ที่: $($hit.FullName)" }
 }
+Check (Test-Path -LiteralPath $ssPath) 'มี start_servers.ps1 ในชุด' $ssPath
+$ssLog = Join-Path $out 'start_servers.txt'
 try {
-    foreach ($ex in 'SvrField.exe', 'SvrAgent.exe') {
-        $k = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$ex"
-        New-Item -Path $k -Force -ErrorAction SilentlyContinue | Out-Null
-        New-ItemProperty -Path $k -Name DumpFolder -Value 'C:\dumps' -PropertyType ExpandString -Force | Out-Null
-        New-ItemProperty -Path $k -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
-    }
-    New-Item -ItemType Directory -Path 'C:\dumps' -Force -ErrorAction SilentlyContinue | Out-Null
-    Info 'เปิด WER LocalDumps -> C:\dumps'
-} catch { Log "  ตั้ง WER ไม่ได้: $($_.Exception.Message)" }
-
-function CrashDlg($pid_) {
-    if (-not $W32ok) { return $false }
-    try { $w = [W32]::ForPid([uint32]$pid_); return ($w -join ' ') -match 'crash has been detected' } catch { return $false }
+    $ssOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ssPath -Ip 127.0.0.1 -WaitField 240 -WaitAgent 150 -WaitLogin 90 2>&1
+    $ssCode = $LASTEXITCODE
+} catch { $ssOut = @("รันสคริปต์ไม่สำเร็จ: $($_.Exception.Message)"); $ssCode = -1 }
+$ssOut | ForEach-Object { Log ("    " + $_) }
+try { ($ssOut -join "`r`n") | Out-File $ssLog -Encoding utf8 } catch { }
+Log "    (exit code = $ssCode)"
+foreach ($pp in 3000, 3004, 3003, 8123) {
+    $l = [bool](Get-NetTCPConnection -State Listen -LocalPort $pp -ErrorAction SilentlyContinue)
+    Check $l "พอร์ต $pp เปิด (จาก start_servers.ps1)"
 }
-
-$plan = @(
-    @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000; bufs = @('Start');                                          wait = 60 },
-    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 300 },
-    @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003; bufs = @('Connect Session', 'Connect Field', 'Start');     wait = 240 },
-    @{ exe = '[4]SvrLogin.exe';   name = 'Login';   port = 8123; bufs = @('Connect Session', 'Start');                      wait = 90 }
-)
-$procs = @{}
-foreach ($s in $plan) {
-    $exePath = Join-Path $srv $s.exe
-    try { $procs[$s.name] = Start-Process -FilePath $exePath -WorkingDirectory $srv -PassThru; Info "เปิด $($s.name) (pid=$($procs[$s.name].Id))" }
-    catch { Log "  start $($s.name) ไม่ได้: $($_.Exception.Message)"; continue }
-    Start-Sleep -Seconds 3
-    $p = $procs[$s.name]
-    foreach ($b in $s.bufs) {
-        $respBefore = IsResp $p
-        ClickBtn $p.Id $b $s.name $p
-        $states = @()
-        for ($k = 0; $k -lt 8; $k++) { Start-Sleep -Milliseconds 400; $states += $(if (IsResp $p) { 'R' } else { 'X' }) }
-        $after = IsResp $p
-        Info "กด '$b' -> responding ก่อน=$respBefore หลัง=$after  (ยิงตรวจ 8 ครั้ง: $($states -join ''))"
-        if (-not $after) {
-            Info "'$b' ทำให้หน้าต่างค้าง -> ลองกด Pause/Execute เพื่อปลดล็อก"
-            ClickBtn $p.Id 'Pause' $s.name $p; Start-Sleep -Seconds 2
-            ClickBtn $p.Id 'Execute' $s.name $p; Start-Sleep -Seconds 2
-            Info "responding หลังลองปลดล็อก = $(IsResp $p)"
-            break
-        }
-    }
-    Start-Sleep -Seconds 2
-    Shot $s.name
-    $listen = WaitPort $s.port $s.wait $p $s.name
-    $detail = ''
-    try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) responding=$($p.Responding) title='$($p.MainWindowTitle)'" } catch { }
-    Check $listen "$($s.name) ฟังพอร์ต $($s.port) (รอสูงสุด $($s.wait) วิ)" $detail
-    if (-not $listen) {
-        DumpWindows $p.Id $s.name $p
-        if ($s.name -eq 'Agent') {
-            Info 'Agent ยังไม่ฟัง - ลองกด Connect Field + Start ซ้ำ'
-            ClickBtn $p.Id 'Connect Field' $s.name $p
-            Start-Sleep -Milliseconds 1200
-            ClickBtn $p.Id 'Start' $s.name $p
-            $listen = WaitPort $s.port 120 $p $s.name
-            Check $listen "Agent ฟังพอร์ต $($s.port) หลังกดซ้ำ" ''
-        }
-    }
+$ssUp = @(3000, 3004, 3003, 8123 | Where-Object { Get-NetTCPConnection -State Listen -LocalPort $_ -ErrorAction SilentlyContinue }).Count
+Info "สคริปต์ชุดส่งมอบเปิดได้ $ssUp/4 ตัว (exit=$ssCode)"
+if (Test-Path -LiteralPath (Join-Path $srv '_บันทึก_เปิดเซิร์ฟเวอร์.txt')) {
+    Get-Content (Join-Path $srv '_บันทึก_เปิดเซิร์ฟเวอร์.txt') | Select-Object -Last 22 | ForEach-Object { Log ("    [log] " + $_) }
 }
-Hdr '9.5) ทดลอง: ปิด Field แล้วย้าย data\map ออก เพื่อดูว่า crash เกิดจากแมพของ client EP7 หรือไม่'
-if (-not (Get-NetTCPConnection -State Listen -LocalPort 3004 -ErrorAction SilentlyContinue)) {
-    if ($procs['Field'] -and -not $procs['Field'].HasExited) { try { Stop-Process -Id $procs['Field'].Id -Force } catch { } }
-    Start-Sleep -Seconds 2
-    $mapDir = Join-Path $srv 'data\map'
-    $offDir = Join-Path $srv 'data\map_off'
-    $moved = $false
-    if (Test-Path -LiteralPath $mapDir) {
-        try { Move-Item -LiteralPath $mapDir -Destination $offDir -Force; $moved = $true; Info 'ย้าย data\map -> data\map_off ชั่วคราว' }
-        catch { Log "  ย้ายไม่ได้: $($_.Exception.Message)" }
-    }
-    $procs['Field'] = Start-Process -FilePath (Join-Path $srv '[2]SvrField.exe') -WorkingDirectory $srv -PassThru
-    Info "เปิด Field ใหม่แบบไม่มีแมพ (pid=$($procs['Field'].Id))"
-    Start-Sleep -Seconds 3
-    ClickBtn $procs['Field'].Id 'Connect Session' 'Field' $procs['Field']
-    Start-Sleep -Milliseconds 1200
-    ClickBtn $procs['Field'].Id 'Start' 'Field' $procs['Field']
-    $fOk = WaitPort 3004 150 $procs['Field'] 'Field(no-map)'
-    Check $fOk 'Field ฟังพอร์ต 3004 เมื่อไม่มี data\map (ถ้า PASS = แมพ EP7 เป็นตัวทำ crash)'
-    DumpWindows $procs['Field'].Id 'Field(no-map)' $procs['Field']
-    if ($moved) { try { Remove-Item -LiteralPath $offDir -Recurse -Force -ErrorAction SilentlyContinue } catch { } }
-}
-Hdr '9.6) ทดลองหาไฟล์ที่ทำให้ Field crash (สลับ glogic.rcc / glogicserver.rcc)'
-function TryField($label, $seconds) {
-    $pp = Start-Process -FilePath (Join-Path $srv '[2]SvrField.exe') -WorkingDirectory $srv -PassThru
-    Start-Sleep -Seconds 3
-    ClickBtn $pp.Id 'Connect Session' $label $pp
-    Start-Sleep -Milliseconds 1200
-    ClickBtn $pp.Id 'Start' $label $pp
-    $ok = WaitPort 3004 $seconds $pp $label
-    Start-Sleep -Milliseconds 800
-    Shot ("try-" + $label)
-    try { [W32]::ForPid([uint32]$pp.Id) | ForEach-Object { Log ("      [" + $label + "] " + $_) } } catch { }
-    if (-not $ok) { try { Stop-Process -Id $pp.Id -Force } catch { } }
-    return $ok
-}
-$gPath = Join-Path $srv 'data\glogic\glogic.rcc'
-$gsPath = Join-Path $srv 'data\glogicserver\glogicserver.rcc'
-$stockG = Join-Path $PWD 'ci\stock\glogic.rcc'
-$stockGS = Join-Path $PWD 'ci\stock\glogicserver.rcc'
-Copy-Item -LiteralPath $gPath -Destination "$gPath.patchbak" -Force -ErrorAction SilentlyContinue
-Copy-Item -LiteralPath $gsPath -Destination "$gsPath.patchbak" -Force -ErrorAction SilentlyContinue
-$stockMap = Join-Path $PWD 'ci\stock\map.rcc'
-$mapDir2 = Join-Path $srv 'data\map'
-New-Item -ItemType Directory -Path $mapDir2 -Force -ErrorAction SilentlyContinue | Out-Null
-Copy-Item -LiteralPath $stockMap -Destination (Join-Path $mapDir2 'map.rcc') -Force
-Info ('ใส่ map.rcc (105KB) จากชุดเดิมลง data\map แล้ว: ' + ((Get-ChildItem -LiteralPath $mapDir2 | Measure-Object).Count) + ' ไฟล์ในโฟลเดอร์')
-Log '  >>> ทดลอง D: map.rcc + glogic/glogicserver แพตช์ (ชุดที่ส่งให้ผู้ใช้)'
-$okD = TryField 'D-map.rcc-patch' 90
-Check $okD 'Field ขึ้นได้ด้วย map.rcc + ไฟล์แพตช์'
-if (-not $okD) {
-    Copy-Item -LiteralPath $stockG -Destination $gPath -Force
-    Copy-Item -LiteralPath $stockGS -Destination $gsPath -Force
-    Log '  >>> ทดลอง E: map.rcc + glogic/glogicserver ของเดิม'
-    $okE = TryField 'E-map.rcc-stock' 90
-    Check $okE 'Field ขึ้นได้ด้วย map.rcc + ไฟล์ของเดิม'
-}
-Copy-Item -LiteralPath "$gPath.patchbak" -Destination $gPath -Force -ErrorAction SilentlyContinue
-Copy-Item -LiteralPath "$gsPath.patchbak" -Destination $gsPath -Force -ErrorAction SilentlyContinue
-
-Hdr '9.7) ปิด BugTrap แล้วปล่อยให้ WER เก็บ dump (หาโมดูลที่ crash)'
-$bt = Join-Path $srv 'BugTrap.dll'
-$btOff = Join-Path $srv 'BugTrap.dll.off'
-$btMoved = $false
-if (Test-Path -LiteralPath $bt) { try { Move-Item -LiteralPath $bt -Destination $btOff -Force; $btMoved = $true; Info 'เปลี่ยนชื่อ BugTrap.dll -> BugTrap.dll.off' } catch { Log "  ย้ายไม่ได้: $($_.Exception.Message)" } }
-Get-ChildItem 'C:\dumps' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-$okBT = TryField 'no-bugtrap' 75
-Check $okBT 'Field ขึ้นได้เมื่อปิด BugTrap'
-Get-ChildItem 'C:\dumps' -ErrorAction SilentlyContinue | ForEach-Object { Log ("  dump: " + $_.Name + "  " + [math]::Round($_.Length/1MB) + " MB") }
-try {
-    Get-WinEvent -LogName Application -MaxEvents 60 -ErrorAction Stop |
-      Where-Object { $_.Id -in 1000, 1001, 1026 -and $_.Message -match 'SvrField|SvrAgent' } |
-      Select-Object -First 4 | ForEach-Object { Log ("  [EVT " + $_.Id + "] " + (($_.Message -split "`r?`n") | Where-Object { $_ -match 'Faulting|Exception|module|code' } | Select-Object -First 5 | ForEach-Object { $_.Trim() }) -join ' | ') }
-} catch { Log "  อ่าน Event Log ไม่ได้: $($_.Exception.Message)" }
-if ($btMoved) { try { Move-Item -LiteralPath $btOff -Destination $bt -Force } catch { } }
-
-Hdr '9.8) ทดลองตัด data\animation / effect / skinobject ออก (ชุดเดิมไม่มี 3 โฟลเดอร์นี้)'
-$offDirs = @()
-foreach ($d in 'animation', 'effect', 'skinobject') {
-    $src = Join-Path $srv "data\$d"
-    if (Test-Path -LiteralPath $src) {
-        try { Move-Item -LiteralPath $src -Destination "$src.off" -Force; $offDirs += $src; Info "ย้าย data\$d ออกชั่วคราว" } catch { Log "  ย้าย $d ไม่ได้: $($_.Exception.Message)" }
-    }
-}
-$okF = TryField 'no-fx' 240
-Check $okF 'Field ขึ้นได้เมื่อไม่มี animation/effect/skinobject'
-if ($okF) { Info '*** สรุป: Field ต้องการเฉพาะ glogic/level/glogicserver/map - ห้ามใส่ animation/effect/skinobject ***' }
-foreach ($src in $offDirs) { try { Move-Item -LiteralPath "$src.off" -Destination $src -Force } catch { } }
-
-Info 'พอร์ตที่ฟังอยู่ (service + control):'
-(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
-    Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
-    Select-Object LocalAddress, LocalPort, OwningProcess | Sort-Object LocalPort | Format-Table | Out-String) | ForEach-Object { Log $_ }
-
-Hdr '9.9) รายละเอียด crash ของ Field/Agent (dump + Report.wer)'
-Get-ChildItem 'C:\dumps' -ErrorAction SilentlyContinue | ForEach-Object { Log ("  dump: " + $_.Name + "  " + [math]::Round($_.Length/1MB) + " MB") }
-Get-ChildItem "$env:LOCALAPPDATA\CrashDumps" -ErrorAction SilentlyContinue | ForEach-Object { Log ("  localdump: " + $_.Name + "  " + [math]::Round($_.Length/1MB) + " MB") }
-$rep = Get-ChildItem "$env:ProgramData\Microsoft\Windows\WER\ReportArchive" -Recurse -Filter 'Report.wer' -ErrorAction SilentlyContinue |
-       Where-Object { (Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue) -match 'SvrField|SvrAgent' } | Select-Object -First 2
-foreach ($r in $rep) {
-    Log ("  --- " + $r.FullName)
-    Get-Content $r.FullName -ErrorAction SilentlyContinue | Where-Object { $_ -match '^(Sig\[|AppName|AppPath|EventType|Response)' } | Select-Object -First 24 | ForEach-Object { Log ("    " + $_) }
-}
+Get-ChildItem (Join-Path $srv 'data') -Directory -ErrorAction SilentlyContinue | ForEach-Object { Log ("    data\: " + $_.Name) }
 
 Hdr '10) เชื่อมต่อ TCP เข้าพอร์ตจริง (แยก 127.0.0.1 + IP ในเครื่อง)'
 foreach ($port in 8123, 3000, 3004, 3003) {
