@@ -39,6 +39,15 @@ asset `Ran-Online-EP1.zip` · 1,847,062,787 ไบต์ · sha256 `e21f8588f432
 
 ---
 
+## 🧩 ซอสโค้ด (แพตช์แล้ว 2 จุด)
+`ซอส EP1 (แพตช์โค้ดแล้ว).zip` — 251 MB · https://drive.google.com/file/d/1uVVKDkMDsmqqUCr2z-_vT7OBAuG0eVjE/view
+แพตช์: (1) บล็อกสร้างตัวละคร Extreme — `netserverLib/s_CAgentServerMsg.cpp`
+(2) ห้ามดรอปไอเทมที่ต้องเลเวลเกิน cap — `RanClientLib/G-Logic/GLITEMLMT.cpp`
+แตกแล้วเปิด `srcfull\ep7.sln` → build **Release** (ฝั่งนี้ build ไม่ได้ ไม่มี MSVC)
+ไฟล์เฉพาะจุดที่แก้ + `.diff` + README: `โค้ดแพตช์_ซอสEP1.zip` (20 KB) · รายละเอียด `docs/ซอส_แพตช์โค้ด_ทำแล้ว.md`
+
+---
+
 ## 🆕 อัปเดตล่าสุด — เปลี่ยนชื่อเซิร์ฟในเกมได้แล้ว
 
 ไฟล์ `data/gui/*.xml` (12 ไฟล์) ถูกเข้ารหัสแบบ **แปลงทีละไบต์**: `cipher = ((plain XOR 0x03) + 0x63) & 0xFF`
