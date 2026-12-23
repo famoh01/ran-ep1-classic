@@ -431,12 +431,6 @@ if (-not $okD) {
     $okE = TryField 'E-map.rcc-stock' 90
     Check $okE 'Field ขึ้นได้ด้วย map.rcc + ไฟล์ของเดิม'
 }
-Copy-Item -LiteralPath "$gPath.patchbak" -Destination $gPath -Force }
-    if ($c.gs) { Copy-Item -LiteralPath $c.gs -Destination $gsPath -Force } else { Copy-Item -LiteralPath "$gsPath.patchbak" -Destination $gsPath -Force }
-    Log ("  >>> ทดลอง " + $c.n)
-    $ok = TryField $c.n 60
-    Check $ok ("Field ขึ้นได้กับ " + $c.n)
-}
 Copy-Item -LiteralPath "$gPath.patchbak" -Destination $gPath -Force -ErrorAction SilentlyContinue
 Copy-Item -LiteralPath "$gsPath.patchbak" -Destination $gsPath -Force -ErrorAction SilentlyContinue
 
