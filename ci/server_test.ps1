@@ -76,15 +76,18 @@ public class W32 {
 '@
 $W32ok = $true
 try { Add-Type -TypeDefinition $win32 -ErrorAction Stop } catch { $W32ok = $false; Log "  เพิ่ม Win32 helper ไม่ได้: $($_.Exception.Message)" }
-function ClickBtn($pid_, $text, $tag) {
+function IsResp($p) { try { $p.Refresh(); return $p.Responding } catch { return $false } }
+function ClickBtn($pid_, $text, $tag, $proc) {
     if (-not $W32ok) { return }
+    if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] หน้าต่างไม่ตอบสนอง (ค้าง) - ข้ามการกดปุ่ม"); return }
     try {
         $r = [W32]::ClickAll([uint32]$pid_, $text)
         if ($r.Count -gt 0) { Log ("    [" + $tag + "] กดปุ่ม: " + ($r -join ', ')) }
     } catch { Log ("    [" + $tag + "] กดปุ่ม $text ไม่ได้: " + $_.Exception.Message) }
 }
-function DumpWindows($pid_, $tag) {
+function DumpWindows($pid_, $tag, $proc) {
     if (-not $W32ok) { return }
+    if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] (หน้าต่างค้าง ไม่สามารถอ่านข้อความได้)"); return }
     try { [W32]::ForPid([uint32]$pid_) | ForEach-Object { Log ("    [" + $tag + "] " + $_) } } catch { }
 }
 
@@ -270,17 +273,17 @@ foreach ($s in $servers) {
     Start-Sleep -Seconds 3
 }
 Info 'หน้าต่างของแต่ละตัว (ก่อนกดปุ่ม):'
-foreach ($s in $servers) { if ($procs[$s.name]) { DumpWindows $procs[$s.name].Id $s.name } }
+foreach ($s in $servers) { if ($procs[$s.name]) { DumpWindows $procs[$s.name].Id $s.name $procs[$s.name] } }
 
 # กดปุ่มตามลำดับ: Session -> Field -> Agent -> Login  (ข้ามปุ่ม Exit)
 foreach ($s in $servers) {
     $p = $procs[$s.name]
     if (-not $p) { continue }
-    ClickBtn $p.Id 'Connect Session' $s.name
+    ClickBtn $p.Id 'Connect Session' $s.name $p
     Start-Sleep -Milliseconds 800
-    ClickBtn $p.Id 'Connect Field' $s.name
+    ClickBtn $p.Id 'Connect Field' $s.name $p
     Start-Sleep -Milliseconds 800
-    ClickBtn $p.Id 'Start' $s.name
+    ClickBtn $p.Id 'Start' $s.name $p
     Start-Sleep -Milliseconds 1500
     try { $p.Refresh(); if ($p.HasExited) { Info "$($s.name) ปิดตัวหลังกดปุ่ม (exit=$($p.ExitCode))" } } catch { }
 }
@@ -298,7 +301,7 @@ foreach ($s in $servers) {
         try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) title='$($p.MainWindowTitle)'" } catch { }
     }
     Check $listen "$($s.name) ฟังพอร์ต $($s.port) หลังกดปุ่ม Start" $detail
-    if (-not $listen -and $p) { DumpWindows $p.Id $s.name }
+    if (-not $listen -and $p) { DumpWindows $p.Id $s.name $p }
 }
 (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
     Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
