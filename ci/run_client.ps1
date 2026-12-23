@@ -1,7 +1,5 @@
 ﻿# ============================================================================
-#  CLIENT MODE v4: ใช้เฉพาะ 2 rar ในโฟลเดอร์ Drive เดียวกัน
-#   - game-server.rar -> เปิด 4 เซิร์ฟเวอร์
-#   - game-client.rar -> เปิดเกมด้วย "ตัวเข้าเกมหลัก.bat" + ถ่ายภาพ
+#  CLIENT MODE v5: เปิดเกม, ย้ายหน้าต่างมาที่ 0,0, ถ่ายภาพหน้า login เต็มจอ
 # ============================================================================
 function SqlExec([string]$db, [string]$q) {
     $cs = "Server=.\SQLEXPRESS;Database=$db;User Id=sa;Password=$($env:SA_PW);TrustServerCertificate=True;Encrypt=False"
@@ -11,6 +9,21 @@ function SqlExec([string]$db, [string]$q) {
     while ($rd.Read()) { $v = @(); for ($i = 0; $i -lt $rd.FieldCount; $i++) { $v += [string]$rd.GetValue($i) }; $rows += ($v -join ' | ') }
     $rd.Close(); $cn.Close(); return $rows
 }
+$ui = @'
+using System;
+using System.Runtime.InteropServices;
+public class Gui {
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+}
+'@
+$guiOk = $true
+try { Add-Type -TypeDefinition $ui -ErrorAction Stop } catch { $guiOk = $false; Log ('    Gui helper ไม่ได้: ' + $_.Exception.Message) }
 $sevenZip = 'C:\ProgramData\Chocolatey\bin\7z.exe'
 if (-not (Test-Path $sevenZip)) { $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source }
 
@@ -21,28 +34,18 @@ $origSrv = Join-Path $orig 'game-server'
 $upOk = $true; foreach ($pt in 6000, 6103, 6104, 6161) { if (-not (Get-NetTCPConnection -State Listen -LocalPort $pt -ErrorAction SilentlyContinue)) { $upOk = $false } }
 Check $upOk 'เซิร์ฟเวอร์ 4 ตัวเปิดครบ'
 
-Hdr 'C2) โครงสร้างตาราง UserInfo + account ที่มีอยู่'
-try {
-    foreach ($r in (SqlExec 'RanUser' "SELECT COLUMN_NAME+':'+DATA_TYPE+'('+ISNULL(CAST(CHARACTER_MAXIMUM_LENGTH AS varchar),'-')+')' FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='UserInfo' ORDER BY ORDINAL_POSITION")) { Log ('    ' + $r) }
-    foreach ($r in (SqlExec 'RanUser' "SELECT TOP 8 CAST(UserNum AS varchar)+' '+UserName+' pass_len='+CAST(LEN(UserPass) AS varchar) FROM UserInfo")) { Log ('    มีแล้ว: ' + $r) }
-} catch { Log ('    อ่านไม่ได้: ' + $_.Exception.Message) }
-
-Hdr 'C3) สร้าง account (ปรับความยาวรหัสตามคอลัมน์)'
+Hdr 'C2) สร้าง account (UserPass varchar(20) -> เก็บรหัสตรง ๆ)'
 $acc = 'test01'; $pw2 = 'test1234'
-$md5 = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($pw2))) -Algorithm MD5).Hash.ToLower()
-$plen = 32
-try { $plen = [int](SqlExec 'RanUser' "SELECT ISNULL(CHARACTER_MAXIMUM_LENGTH,32) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='UserInfo' AND COLUMN_NAME='UserPass'")[0] } catch { }
-Info "คอลัมน์ UserPass ยาว $plen -> เก็บรหัสแบบ $(if ($plen -ge 32) { 'MD5' } else { 'plain text' })"
-$store = if ($plen -ge 32) { $md5 } else { $pw2 }
+foreach ($q in @("IF EXISTS(SELECT 1 FROM UserInfo WHERE UserName='$acc') DELETE FROM UserInfo WHERE UserName='$acc'")) { try { SqlExec 'RanUser' $q | Out-Null } catch { } }
 $made = $false
 foreach ($q in @(
-  "IF EXISTS(SELECT 1 FROM UserInfo WHERE UserName='$acc') DELETE FROM UserInfo WHERE UserName='$acc'; INSERT INTO UserInfo (UserName,UserPass,UserAge) VALUES ('$acc','$store',30)",
-  "IF EXISTS(SELECT 1 FROM UserInfo WHERE UserName='$acc') DELETE FROM UserInfo WHERE UserName='$acc'; INSERT INTO UserInfo (UserName,UserPass) VALUES ('$acc','$store')"
+  "INSERT INTO UserInfo (UserName,UserID,UserPass,UserAge,UserType,UserAvailable,CreateDate) VALUES ('$acc','$acc','$pw2',30,0,1,GETDATE())",
+  "INSERT INTO UserInfo (UserName,UserPass,UserAge) VALUES ('$acc','$pw2',30)"
 )) { try { SqlExec 'RanUser' $q | Out-Null; $made = $true; break } catch { Log ('    ลองไม่ผ่าน: ' + $_.Exception.Message) } }
-Check $made 'สร้าง account test01'
-try { foreach ($r in (SqlExec 'RanUser' "SELECT UserName+' / '+UserPass FROM UserInfo")) { Log ('    ตรวจ: ' + $r) } } catch { }
+Check $made 'สร้าง account test01 / test1234'
+try { foreach ($r in (SqlExec 'RanUser' "SELECT UserName+' / '+UserPass+' / age='+CAST(ISNULL(UserAge,0) AS varchar) FROM UserInfo")) { Log ('    ในระบบ: ' + $r) } } catch { }
 
-Hdr 'C4) โหลด + แตก game-client.rar + ดูไฟล์ "ตัวเข้าเกมหลัก.bat"'
+Hdr 'C3) แตก client (ถ้ายังไม่มี) + เปิดเกม'
 $clientRar = Join-Path $env:RUNNER_TEMP 'game-client.rar'
 $clientDir = Join-Path $env:RUNNER_TEMP 'client'
 $clientRoot = Join-Path $clientDir 'game-client'
@@ -51,29 +54,34 @@ if (-not (Test-Path -LiteralPath (Join-Path $clientRoot 'MiniA.exe'))) {
         curl.exe -L --retry 2 --max-time 1500 -o $clientRar 'https://drive.usercontent.google.com/download?id=1SJTfh_yb0b1cEVItmh9CtlvUN5m6TrxM&export=download&confirm=t' 2>&1 | Select-Object -Last 1 | ForEach-Object { Log ('    ' + $_) }
     }
     New-Item -ItemType Directory -Path $clientDir -Force | Out-Null
-    & $sevenZip x -p'S.M.CW.' -o"$clientDir" -y $clientRar 2>&1 | Select-Object -Last 2 | ForEach-Object { Log ('      ' + $_) }
+    & $sevenZip x -p'S.M.CW.' -o"$clientDir" -y $clientRar 2>&1 | Select-Object -Last 1 | ForEach-Object { Log ('      ' + $_) }
 }
-Check (Test-Path -LiteralPath (Join-Path $clientRoot 'MiniA.exe')) 'แตก client สำเร็จ' $clientRoot
-$bat = Join-Path $clientRoot 'ตัวเข้าเกมหลัก.bat'
-if (Test-Path -LiteralPath $bat) {
-    Log '    --- เนื้อหา ตัวเข้าเกมหลัก.bat ---'
-    Get-Content -LiteralPath $bat -Encoding Default -ErrorAction SilentlyContinue | ForEach-Object { Log ('      | ' + $_) }
-} else { Log '    ไม่พบ ตัวเข้าเกมหลัก.bat' }
+Check (Test-Path -LiteralPath (Join-Path $clientRoot 'MiniA.exe')) 'มี client พร้อมใช้' $clientRoot
 
-Hdr 'C5) เปิดเกมด้วย ตัวเข้าเกมหลัก.bat'
-if (Test-Path -LiteralPath $bat) {
-    $b1 = Get-Process -Id $PID
-    $cp = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"$bat`"" -WorkingDirectory $clientRoot -PassThru -WindowStyle Minimized
-    Info "สั่งรัน bat (cmd pid=$($cp.Id))"
-    $shots = 0
-    for ($i = 1; $i -le 12; $i++) {
-        Start-Sleep -Seconds 6
-        $game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
-        $info = if ($game) { "MiniA ram=$([math]::Round($game.WorkingSet64/1MB))MB resp=$($game.Responding) title='$($game.MainWindowTitle)'" } else { 'MiniA ยังไม่ขึ้น' }
-        Info ("วินาทีที่ " + ($i * 6) + ": " + $info)
-        Shot ("game-" + ($i * 6))
-        if ($game -and $i % 3 -eq 0 -and $W32ok) { try { [W32]::ForPid([uint32]$game.Id) | Select-Object -First 20 | ForEach-Object { Log ('    [game] ' + $_) } } catch { } }
-        $shots++
+# ย่อหน้าต่างเซิร์ฟเวอร์ลง taskbar เพื่อให้เห็นเกมเต็มจอ
+foreach ($n in 'ServerSession', 'ServerField', 'ServerAgent', 'ServerLogin') {
+    $p1 = Get-Process -Name "*$n*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($p1 -and $guiOk) { try { [Gui]::ShowWindow($p1.MainWindowHandle, 6) | Out-Null } catch { } }
+}
+
+$cp = Start-Process -FilePath (Join-Path $clientRoot 'MiniA.exe') -ArgumentList 'app_run' -WorkingDirectory $clientRoot -PassThru
+Info "เปิดเกม pid=$($cp.Id)"
+
+$moved = $false
+for ($i = 1; $i -le 16; $i++) {
+    Start-Sleep -Seconds 6
+    try { $cp.Refresh() } catch { Log '    เกมปิดตัวไป'; break }
+    $hwnd = $cp.MainWindowHandle
+    if ($hwnd -ne [IntPtr]::Zero -and -not $moved -and $guiOk) {
+        try {
+            [Gui]::ShowWindow($hwnd, 9) | Out-Null
+            [Gui]::SetWindowPos($hwnd, [IntPtr]::Zero, 0, 0, 1024, 768, 0x0040) | Out-Null
+            [Gui]::SetForegroundWindow($hwnd) | Out-Null
+            $moved = $true
+            Info "ย้ายหน้าต่างเกมมาที่ (0,0) ขนาด 1024x768 แล้ว"
+        } catch { }
     }
-} else { Log '    ข้าม: ไม่มี bat' }
+    Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
+    Shot ("game-" + ($i * 6))
+}
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
