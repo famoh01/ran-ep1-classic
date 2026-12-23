@@ -372,6 +372,24 @@ if (Test-Path -LiteralPath (Join-Path $srv '_บันทึก_เปิดเ�
 }
 Get-ChildItem (Join-Path $srv 'data') -Directory -ErrorAction SilentlyContinue | ForEach-Object { Log ("    data\: " + $_.Name) }
 
+Hdr '9.7) ดึงหน้าต่าง Field/Agent ขึ้นมาถ่ายภาพ + อ่านข้อความ (ดูว่าติดอะไร)'
+$focusPs = Join-Path $PWD 'ci\focus_win.ps1'
+foreach ($nm in 'SvrField', 'SvrAgent') {
+    $pp2 = Get-Process -Name "*$nm*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $pp2) { Info "$nm : ไม่มีโปรเซส (ปิดไปแล้ว)"; continue }
+    try {
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = 'powershell.exe'
+        $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$focusPs`" -Name $nm"
+        $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        $pr2 = [Diagnostics.Process]::Start($psi)
+        if ($pr2.WaitForExit(15000)) { Log ("    [" + $nm + "] " + ($pr2.StandardOutput.ReadToEnd()).Trim()) } else { try { $pr2.Kill() } catch { }; Log "    [$nm] focus หมดเวลา" }
+    } catch { Log "    focus ไม่ได้: $($_.Exception.Message)" }
+    Start-Sleep -Milliseconds 800
+    Shot ("win-" + $nm)
+    if ($W32ok) { try { [W32]::ForPid([uint32]$pp2.Id) | Select-Object -First 15 | ForEach-Object { Log ("    [" + $nm + "] " + $_) } } catch { } }
+}
+
 Hdr '9.5) ทดสอบซ้ำด้วย glogic.rcc ที่แพตช์ EP1 (cap 197 / 64 แมพ)'
 $upNow = @(3000, 3004, 3003, 8123 | Where-Object { Get-NetTCPConnection -State Listen -LocalPort $_ -ErrorAction SilentlyContinue }).Count
 Info "สถานะก่อนทดสอบซ้ำ: $upNow/4 ตัว"
