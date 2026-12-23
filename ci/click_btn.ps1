@@ -16,15 +16,22 @@ public class Clk {
     int n = GetWindowTextLength(h); if (n <= 0) return null;
     var sb = new StringBuilder(n + 2); GetWindowText(h, sb, sb.Capacity); return sb.ToString();
   }
+  public static int Total = 0, Matched = 0;
+  public static List<string> Seen = new List<string>();
   public static int Click(uint pid, string want) {
     int cnt = 0;
     string w = want.Replace("&", "").Trim().ToLower();
     EnumWindows((h, l) => {
       uint p; GetWindowThreadProcessId(h, out p);
       if (p == pid) {
+        Matched++;
         EnumChildWindows(h, (c, l2) => {
           var t = Txt(c);
-          if (t != null && t.Replace("&", "").Trim().ToLower() == w) { PostMessage(c, 0x00F5, IntPtr.Zero, IntPtr.Zero); cnt++; }
+          if (t != null && t.Trim().Length > 0) {
+            var nt = t.Replace("&", "").Trim().ToLower();
+            if (Seen.Count < 40 && !Seen.Contains("[" + nt + "]")) Seen.Add("[" + nt + "]");
+            if (nt.Contains(w)) { PostMessage(c, 0x00F5, IntPtr.Zero, IntPtr.Zero); cnt++; }
+          }
           return true;
         }, IntPtr.Zero);
       }
@@ -32,7 +39,18 @@ public class Clk {
     }, IntPtr.Zero);
     return cnt;
   }
+  public static int CountAll() {
+    int n = 0;
+    EnumWindows((h, l) => { Total++; return true; }, IntPtr.Zero);
+    return Total;
+  }
 }
 '@
 try { Add-Type -TypeDefinition $src -ErrorAction Stop } catch { Write-Output 'ADDTYPE-FAIL'; exit 2 }
-try { $n = [Clk]::Click([uint32]$ProcessId, $Text); Write-Output ("CLICKED=" + $n) } catch { Write-Output ('ERR ' + $_.Exception.Message) }
+try {
+    $null = [Clk]::CountAll()
+    $n = [Clk]::Click([uint32]$ProcessId, $Text)
+    Write-Output ("TOPPROCS=" + [Clk]::Matched + " ROOTWINS=" + [Clk]::Total)
+    Write-Output ("SEEN=" + ([Clk]::Seen -join ' '))
+    Write-Output ("CLICKED=" + $n)
+} catch { Write-Output ('ERR ' + $_.Exception.Message) }

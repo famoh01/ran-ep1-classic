@@ -111,6 +111,7 @@ function RunPS($script, $args, $timeoutSec) {
 function ClickBtn($pid_, $text, $tag, $proc) {
     if ($proc -and -not (IsResp $proc)) { Log ("    [" + $tag + "] หน้าต่างไม่ตอบสนอง - ข้ามกดปุ่ม $text"); return }
     $r = RunPS (Join-Path $PWD 'ci\click_btn.ps1') "-ProcessId $pid_ -Text `"$text`"" 20
+    ($r | Where-Object { $_ -match '^(TOPPROCS|SEEN)=' }) | ForEach-Object { Log ("    [" + $tag + "] " + $_) }
     if ($r -match 'CLICKED=[1-9]') { Log ("    [" + $tag + "] กดปุ่ม: $text") }
     elseif ($r -contains 'TIMEOUT') { Log ("    [" + $tag + "] กดปุ่ม $text : หมดเวลา (หน้าต่างไม่ว่าง)") }
     elseif ($r -match 'CLICKED=0') { Log ("    [" + $tag + "] ไม่พบปุ่ม '$text'") }
@@ -308,8 +309,8 @@ function WaitPort($port, $secs, $proc, $tag) {
 }
 $plan = @(
     @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000; bufs = @('Start');                                          wait = 60 },
-    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 480 },
-    @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003; bufs = @('Connect Session', 'Connect Field', 'Start');     wait = 300 },
+    @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 300 },
+    @{ exe = '[3]SvrAgent.exe';   name = 'Agent';   port = 3003; bufs = @('Connect Session', 'Connect Field', 'Start');     wait = 240 },
     @{ exe = '[4]SvrLogin.exe';   name = 'Login';   port = 8123; bufs = @('Connect Session', 'Start');                      wait = 90 }
 )
 $procs = @{}
