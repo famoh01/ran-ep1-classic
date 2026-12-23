@@ -294,6 +294,15 @@ function WaitPort($port, $secs, $proc, $tag) {
     $last = -1
     for ($i = 0; $i -lt $secs; $i++) {
         if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) { return $true }
+        if ($proc -and ($i % 10 -eq 0) -and (CrashDlg $proc.Id)) {
+            Log "      [$tag] *** พบ dialog BugTrap (crash) ที่ t=$i วิ ***"
+            try { [W32]::ClickAll([uint32]$proc.Id, 'More') | Out-Null } catch { }
+            Start-Sleep -Seconds 3
+            try { [W32]::ForPid([uint32]$proc.Id) | ForEach-Object { Log ("      [$tag] " + $_) } } catch { }
+            Start-Sleep -Milliseconds 500
+            Shot "$tag-crash"
+            return $false
+        }
         if ($proc -and ($i % 30 -eq 0)) {
             try {
                 $proc.Refresh()
@@ -306,6 +315,22 @@ function WaitPort($port, $secs, $proc, $tag) {
     }
     return $false
 }
+try {
+    foreach ($ex in 'SvrField.exe', 'SvrAgent.exe') {
+        $k = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$ex"
+        New-Item -Path $k -Force -ErrorAction SilentlyContinue | Out-Null
+        New-ItemProperty -Path $k -Name DumpFolder -Value 'C:\dumps' -PropertyType ExpandString -Force | Out-Null
+        New-ItemProperty -Path $k -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
+    }
+    New-Item -ItemType Directory -Path 'C:\dumps' -Force -ErrorAction SilentlyContinue | Out-Null
+    Info 'เปิด WER LocalDumps -> C:\dumps'
+} catch { Log "  ตั้ง WER ไม่ได้: $($_.Exception.Message)" }
+
+function CrashDlg($pid_) {
+    if (-not $W32ok) { return $false }
+    try { $w = [W32]::ForPid([uint32]$pid_); return ($w -join ' ') -match 'crash has been detected' } catch { return $false }
+}
+
 $plan = @(
     @{ exe = '[1]SvrSession.exe'; name = 'Session'; port = 3000; bufs = @('Start');                                          wait = 60 },
     @{ exe = '[2]SvrField.exe';   name = 'Field';   port = 3004; bufs = @('Connect Session', 'Start');                      wait = 300 },
@@ -388,6 +413,16 @@ Info 'พอร์ตที่ฟังอยู่ (service + control):'
 (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
     Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
     Select-Object LocalAddress, LocalPort, OwningProcess | Sort-Object LocalPort | Format-Table | Out-String) | ForEach-Object { Log $_ }
+
+Hdr '9.9) รายละเอียด crash ของ Field/Agent (dump + Report.wer)'
+Get-ChildItem 'C:\dumps' -ErrorAction SilentlyContinue | ForEach-Object { Log ("  dump: " + $_.Name + "  " + [math]::Round($_.Length/1MB) + " MB") }
+Get-ChildItem "$env:LOCALAPPDATA\CrashDumps" -ErrorAction SilentlyContinue | ForEach-Object { Log ("  localdump: " + $_.Name + "  " + [math]::Round($_.Length/1MB) + " MB") }
+$rep = Get-ChildItem "$env:ProgramData\Microsoft\Windows\WER\ReportArchive" -Recurse -Filter 'Report.wer' -ErrorAction SilentlyContinue |
+       Where-Object { (Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue) -match 'SvrField|SvrAgent' } | Select-Object -First 2
+foreach ($r in $rep) {
+    Log ("  --- " + $r.FullName)
+    Get-Content $r.FullName -ErrorAction SilentlyContinue | Where-Object { $_ -match '^(Sig\[|AppName|AppPath|EventType|Response)' } | Select-Object -First 24 | ForEach-Object { Log ("    " + $_) }
+}
 
 Hdr '10) เชื่อมต่อ TCP เข้าพอร์ตจริง (แยก 127.0.0.1 + IP ในเครื่อง)'
 foreach ($port in 8123, 3000, 3004, 3003) {
