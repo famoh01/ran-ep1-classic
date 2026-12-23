@@ -399,6 +399,38 @@ if (-not (Get-NetTCPConnection -State Listen -LocalPort 3004 -ErrorAction Silent
     DumpWindows $procs['Field'].Id 'Field(no-map)' $procs['Field']
     if ($moved) { try { Remove-Item -LiteralPath $offDir -Recurse -Force -ErrorAction SilentlyContinue } catch { } }
 }
+Hdr '9.6) ทดลองหาไฟล์ที่ทำให้ Field crash (สลับ glogic.rcc / glogicserver.rcc)'
+function TryField($label, $seconds) {
+    $pp = Start-Process -FilePath (Join-Path $srv '[2]SvrField.exe') -WorkingDirectory $srv -PassThru
+    Start-Sleep -Seconds 3
+    ClickBtn $pp.Id 'Connect Session' $label $pp
+    Start-Sleep -Milliseconds 1200
+    ClickBtn $pp.Id 'Start' $label $pp
+    $ok = WaitPort 3004 $seconds $pp $label
+    if (-not $ok) { try { Stop-Process -Id $pp.Id -Force } catch { } }
+    return $ok
+}
+$gPath = Join-Path $srv 'data\glogic\glogic.rcc'
+$gsPath = Join-Path $srv 'data\glogicserver\glogicserver.rcc'
+$stockG = Join-Path $PWD 'ci\stock\glogic.rcc'
+$stockGS = Join-Path $PWD 'ci\stock\glogicserver.rcc'
+Copy-Item -LiteralPath $gPath -Destination "$gPath.patchbak" -Force -ErrorAction SilentlyContinue
+Copy-Item -LiteralPath $gsPath -Destination "$gsPath.patchbak" -Force -ErrorAction SilentlyContinue
+$cases = @(
+    @{ n = 'A: glogic เดิม + glogicserver เดิม';        g = $stockG;  gs = $stockGS },
+    @{ n = 'B: glogic แพตช์ + glogicserver เดิม';       g = $null;    gs = $stockGS },
+    @{ n = 'C: glogic เดิม + glogicserver แพตช์';       g = $stockG;  gs = $null }
+)
+foreach ($c in $cases) {
+    if ($c.g) { Copy-Item -LiteralPath $c.g -Destination $gPath -Force } else { Copy-Item -LiteralPath "$gPath.patchbak" -Destination $gPath -Force }
+    if ($c.gs) { Copy-Item -LiteralPath $c.gs -Destination $gsPath -Force } else { Copy-Item -LiteralPath "$gsPath.patchbak" -Destination $gsPath -Force }
+    Log ("  >>> ทดลอง " + $c.n)
+    $ok = TryField $c.n 60
+    Check $ok ("Field ขึ้นได้กับ " + $c.n)
+}
+Copy-Item -LiteralPath "$gPath.patchbak" -Destination $gPath -Force -ErrorAction SilentlyContinue
+Copy-Item -LiteralPath "$gsPath.patchbak" -Destination $gsPath -Force -ErrorAction SilentlyContinue
+
 Info 'พอร์ตที่ฟังอยู่ (service + control):'
 (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
     Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
