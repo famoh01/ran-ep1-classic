@@ -416,13 +416,22 @@ $stockG = Join-Path $PWD 'ci\stock\glogic.rcc'
 $stockGS = Join-Path $PWD 'ci\stock\glogicserver.rcc'
 Copy-Item -LiteralPath $gPath -Destination "$gPath.patchbak" -Force -ErrorAction SilentlyContinue
 Copy-Item -LiteralPath $gsPath -Destination "$gsPath.patchbak" -Force -ErrorAction SilentlyContinue
-$cases = @(
-    @{ n = 'A: glogic เดิม + glogicserver เดิม';        g = $stockG;  gs = $stockGS },
-    @{ n = 'B: glogic แพตช์ + glogicserver เดิม';       g = $null;    gs = $stockGS },
-    @{ n = 'C: glogic เดิม + glogicserver แพตช์';       g = $stockG;  gs = $null }
-)
-foreach ($c in $cases) {
-    if ($c.g) { Copy-Item -LiteralPath $c.g -Destination $gPath -Force } else { Copy-Item -LiteralPath "$gPath.patchbak" -Destination $gPath -Force }
+$stockMap = Join-Path $PWD 'ci\stock\map.rcc'
+$mapDir2 = Join-Path $srv 'data\map'
+New-Item -ItemType Directory -Path $mapDir2 -Force -ErrorAction SilentlyContinue | Out-Null
+Copy-Item -LiteralPath $stockMap -Destination (Join-Path $mapDir2 'map.rcc') -Force
+Info ('ใส่ map.rcc (105KB) จากชุดเดิมลง data\map แล้ว: ' + ((Get-ChildItem -LiteralPath $mapDir2 | Measure-Object).Count) + ' ไฟล์ในโฟลเดอร์')
+Log '  >>> ทดลอง D: map.rcc + glogic/glogicserver แพตช์ (ชุดที่ส่งให้ผู้ใช้)'
+$okD = TryField 'D-map.rcc-patch' 90
+Check $okD 'Field ขึ้นได้ด้วย map.rcc + ไฟล์แพตช์'
+if (-not $okD) {
+    Copy-Item -LiteralPath $stockG -Destination $gPath -Force
+    Copy-Item -LiteralPath $stockGS -Destination $gsPath -Force
+    Log '  >>> ทดลอง E: map.rcc + glogic/glogicserver ของเดิม'
+    $okE = TryField 'E-map.rcc-stock' 90
+    Check $okE 'Field ขึ้นได้ด้วย map.rcc + ไฟล์ของเดิม'
+}
+Copy-Item -LiteralPath "$gPath.patchbak" -Destination $gPath -Force }
     if ($c.gs) { Copy-Item -LiteralPath $c.gs -Destination $gsPath -Force } else { Copy-Item -LiteralPath "$gsPath.patchbak" -Destination $gsPath -Force }
     Log ("  >>> ทดลอง " + $c.n)
     $ok = TryField $c.n 60
