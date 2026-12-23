@@ -71,7 +71,54 @@ if (Test-Path $p) {
     Write-Host "  (ไม่พบ client\param.ini - ข้ามขั้นตอนชื่อบนหน้าต่างเกม)"
 }
 
+# ---------- 3) ชื่อเซิร์ฟในเกม (client\data\gui\*.xml) ----------
+#    ไฟล์กลุ่มนี้ถูกเข้ารหัสแบบ "สลับทีละไบต์"  ไม่ใช่ AES และไม่ต้องใช้ Ran_Crypt.exe
+#    ถอด: plain = ((cipher - 0x63) & 0xFF) XOR 0x03   |   ใส่: cipher = ((plain XOR 0x03) + 0x63) & 0xFF
+$guiDir = Join-Path $root 'client\data\gui'
+$guiFiles = @('gameextext.xml', 'servertext.xml', 'launcher.xml')
+$l1 = [Text.Encoding]::GetEncoding(28591)      # ISO-8859-1 = แปลงไบต์<->char แบบ 1:1
+$u8 = [Text.Encoding]::UTF8
+
+function Convert-XmlBytes([byte[]]$b, [bool]$toPlain) {
+    $o = New-Object byte[] $b.Length
+    if ($toPlain) { for ($i = 0; $i -lt $b.Length; $i++) { $o[$i] = [byte](((($b[$i] - 0x63) -band 0xFF) -bxor 0x03)) } }
+    else          { for ($i = 0; $i -lt $b.Length; $i++) { $o[$i] = [byte](((($b[$i] -bxor 0x03) + 0x63) -band 0xFF)) } }
+    return $o
+}
+
+if (Test-Path $guiDir) {
+    $pEx = Join-Path $guiDir 'gameextext.xml'
+    $old = $null
+    if (Test-Path $pEx) {
+        $plain = Convert-XmlBytes ([IO.File]::ReadAllBytes($pEx)) $true
+        $txt = $u8.GetString($plain)
+        $m = [Regex]::Match($txt, 'Id="SERVER_NAME">\s*<VALUE[^>]*>([^<]+)</VALUE>')
+        if ($m.Success) { $old = $m.Groups[1].Value.Trim() }
+    }
+    if ([string]::IsNullOrWhiteSpace($old)) {
+        Write-Host "  (ไม่พบชื่อเซิร์ฟเดิมใน gameextext.xml - ข้ามขั้นตอนชื่อในเกม)"
+    } else {
+        Write-Host ("  ชื่อเซิร์ฟในเกมเดิม: {0}  ->  ใหม่: {1}" -f $old, $full)
+        $oldL = $l1.GetString($u8.GetBytes($old))
+        $newL = $l1.GetString($u8.GetBytes($full))
+        foreach ($f in $guiFiles) {
+            $pth = Join-Path $guiDir $f
+            if (-not (Test-Path $pth)) { continue }
+            if (-not (Test-Path ($pth + '.bak'))) { Copy-Item $pth ($pth + '.bak') -Force }
+            $plain = Convert-XmlBytes ([IO.File]::ReadAllBytes($pth)) $true
+            $t = $l1.GetString($plain)
+            $n = ([regex]::Matches($t, [regex]::Escape($oldL))).Count
+            $t = $t.Replace($oldL, $newL)
+            [IO.File]::WriteAllBytes($pth, (Convert-XmlBytes ($l1.GetBytes($t)) $false))
+            Write-Host ("  gui : {0}  ->  แทนที่ {1} จุด" -f $f, $n)
+        }
+    }
+} else {
+    Write-Host "  (ไม่พบ client\data\gui - ข้ามขั้นตอนชื่อในเกม)"
+}
+
 Write-Host ""
 Write-Host "เสร็จแล้ว:"
 Write-Host "  - คัดลอก server_cfg\*.ini ไปทับในโฟลเดอร์ cfg ของเซิร์ฟเวอร์"
 Write-Host "  - คัดลอก client\param.ini ไปทับในโฟลเดอร์ client"
+Write-Host "  - คัดลอก client\data\gui\gameextext.xml , servertext.xml , launcher.xml ไปทับด้วย"
