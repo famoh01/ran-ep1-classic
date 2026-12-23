@@ -352,6 +352,38 @@ foreach ($s in $plan) {
         }
     }
 }
+if (-not (Get-NetTCPConnection -State Listen -LocalPort 3004 -ErrorAction SilentlyContinue)) {
+    Hdr '9.5) แผนสำรอง: เปิด Agent ก่อน แล้วค่อยเปิด Field ใหม่ (Field อาจรอ Agent)'
+    if ($procs['Field'] -and -not $procs['Field'].HasExited) { try { Stop-Process -Id $procs['Field'].Id -Force } catch { } ; Info 'ปิด Field เก่าแล้ว' }
+    if (-not (Get-NetTCPConnection -State Listen -LocalPort 3003 -ErrorAction SilentlyContinue)) {
+        if (-not $procs['Agent'] -or $procs['Agent'].HasExited) {
+            $procs['Agent'] = Start-Process -FilePath (Join-Path $srv '[3]SvrAgent.exe') -WorkingDirectory $srv -PassThru
+            Info "เปิด Agent ใหม่ (pid=$($procs['Agent'].Id))"
+            Start-Sleep -Seconds 3
+            ClickBtn $procs['Agent'].Id 'Connect Session' 'Agent' $procs['Agent']
+            Start-Sleep -Milliseconds 1200
+            ClickBtn $procs['Agent'].Id 'Start' 'Agent' $procs['Agent']
+        }
+        $aOk = WaitPort 3003 120 $procs['Agent'] 'Agent'
+        Check $aOk 'Agent ฟังพอร์ต 3003 (เปิดเดี่ยวๆ ก่อน Field)'
+    }
+    $procs['Field'] = Start-Process -FilePath (Join-Path $srv '[2]SvrField.exe') -WorkingDirectory $srv -PassThru
+    Info "เปิด Field ใหม่ (pid=$($procs['Field'].Id))"
+    Start-Sleep -Seconds 3
+    ClickBtn $procs['Field'].Id 'Connect Session' 'Field' $procs['Field']
+    Start-Sleep -Milliseconds 1200
+    ClickBtn $procs['Field'].Id 'Start' 'Field' $procs['Field']
+    $fOk = WaitPort 3004 240 $procs['Field'] 'Field'
+    Check $fOk 'Field ฟังพอร์ต 3004 (เปิดหลัง Agent)'
+    DumpWindows $procs['Field'].Id 'Field' $procs['Field']
+    if ($fOk) {
+        ClickBtn $procs['Agent'].Id 'Connect Field' 'Agent' $procs['Agent']
+        Start-Sleep -Milliseconds 1500
+        ClickBtn $procs['Agent'].Id 'Start' 'Agent' $procs['Agent']
+        $a2 = WaitPort 3003 120 $procs['Agent'] 'Agent'
+        Check $a2 'Agent ฟังพอร์ต 3003 (หลัง Field พร้อม)'
+    }
+}
 Info 'พอร์ตที่ฟังอยู่ (service + control):'
 (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
     Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
