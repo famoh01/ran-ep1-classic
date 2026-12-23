@@ -15,6 +15,51 @@ function Check($cond, $msg, $detail = '') {
 function Info($msg, $detail = '') { Log ("  INFO  $msg" + $(if ($detail) { "   [$detail]" } else { '' })) }
 function TP($p) { return (Test-Path -LiteralPath $p) }
 
+
+# ดึงข้อความทุกหน้าต่างของ process (ไว้ดู error dialog ที่เด้งขึ้นมา)
+$win32 = @'
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public class W32 {
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr hWnd, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hWnd);
+  [DllImport("user32.dll")] static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+  delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  static string Txt(IntPtr h) {
+    int n = GetWindowTextLength(h); if (n <= 0) return null;
+    var sb = new StringBuilder(n + 2); GetWindowText(h, sb, sb.Capacity); return sb.ToString();
+  }
+  public static string[] ForPid(uint pid) {
+    var res = new List<string>();
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p == pid) {
+        var t = Txt(h);
+        if (!string.IsNullOrWhiteSpace(t)) res.Add("[top] " + t);
+        EnumChildWindows(h, (c, l2) => {
+          var ct = Txt(c);
+          if (!string.IsNullOrWhiteSpace(ct)) res.Add("[child] " + ct);
+          return true;
+        }, IntPtr.Zero);
+      }
+      return true;
+    }, IntPtr.Zero);
+    return res.ToArray();
+  }
+}
+'@
+$W32ok = $true
+try { Add-Type -TypeDefinition $win32 -ErrorAction Stop } catch { $W32ok = $false; Log "  เพิ่ม Win32 helper ไม่ได้: $($_.Exception.Message)" }
+function DumpWindows($pid_, $tag) {
+    if (-not $W32ok) { return }
+    try { [W32]::ForPid([uint32]$pid_) | ForEach-Object { Log ("    [" + $tag + "] " + $_) } } catch { }
+}
+
 $hdr  = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
 $dl   = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/octet-stream' }
 $repo = $env:GITHUB_REPOSITORY
@@ -93,21 +138,49 @@ for ($i = 0; $i -lt 6; $i++) {
 }
 Check $saOk 'ล็อกอิน sa ได้ (mixed mode + รหัสถูก)' (($r | Select-Object -First 1) -join ' ')
 
-Hdr '5) Restore ฐานข้อมูล 4 ตัว'
+Hdr '5) Restore ฐานข้อมูล 4 ตัว (RESTORE FILELISTONLY + WITH MOVE)'
 New-Item -ItemType Directory -Force -Path $dbdir | Out-Null
 Copy-Item -LiteralPath (Join-Path $srv 'Database') -Destination $dbdir -Recurse -Force -ErrorAction SilentlyContinue
 Get-ChildItem -LiteralPath $dbdir -Recurse -Filter *.bak | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $dbdir -Force }
 & icacls $dbdir /grant 'Everyone:(OI)(CI)R' /T 2>&1 | Out-Null
-Info "คัดลอก .bak ไป $dbdir (ให้ service SQL อ่านได้)"
+Info "คัดลอก .bak ไป $dbdir"
+
+$prop = (& $sqlcmd -S $S -E -h -1 -W -Q "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ProductVersion') AS varchar(50)) + ' | ' + CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS varchar(300)) + ' | ' + CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS varchar(300))" 2>&1) -join ''
+Info "SQL: $prop"
+$parts = $prop -split '\|'
+$dataPath = if ($parts.Count -ge 2) { $parts[1].Trim() } else { '' }
+$logPath  = if ($parts.Count -ge 3) { $parts[2].Trim() } else { $dataPath }
+$dataPath = $dataPath.TrimEnd('\'); $logPath = $logPath.TrimEnd('\')
+if (-not $dataPath) { $dataPath = 'C:\ProgramData\EP1DB'; $logPath = $dataPath }
+Info "dataPath=$dataPath  logPath=$logPath"
+
 foreach ($db in 'RanUser', 'RanGame1', 'RanLog', 'RanShop') {
     $bak = Join-Path $dbdir "$db.bak"
     Check (TP $bak) "มีไฟล์สำรอง $db.bak"
+    $hl = & $sqlcmd -S $S -E -h -1 -W -s '|' -Q "SET NOCOUNT ON; RESTORE HEADERONLY FROM DISK=N'$bak'" 2>&1
+    Check ($LASTEXITCODE -eq 0) "อ่านหัวไฟล์สำรอง $db ได้ (SQL มองเห็นไฟล์)" (($hl | Select-Object -First 1) -join ' ')
+    $fl = & $sqlcmd -S $S -E -h -1 -W -s '|' -Q "SET NOCOUNT ON; RESTORE FILELISTONLY FROM DISK=N'$bak'" 2>&1
+    $moves = @()
+    foreach ($line in $fl) {
+        if ($line -match '^\s*$') { continue }
+        $f = $line -split '\|'
+        if ($f.Count -lt 3) { continue }
+        $lname = $f[0].Trim(); $ftype = $f[2].Trim()
+        if ($ftype -eq 'D' -or $ftype -eq 'L') {
+            $ext = if ($ftype -eq 'D') { '.mdf' } else { '.ldf' }
+            $dir = if ($ftype -eq 'D') { $dataPath } else { $logPath }
+            $safe = ($lname -replace '[^A-Za-z0-9_]', '_')
+            $moves += "MOVE N'$lname' TO N'$dir\${db}_$safe$ext'"
+        }
+    }
+    Info ("logical files ของ $db : " + ($moves -join ' ; '))
     $q = "RESTORE DATABASE [$db] FROM DISK=N'$bak' WITH REPLACE, RECOVERY"
+    if ($moves.Count -gt 0) { $q += ', ' + ($moves -join ', ') }
     $r = & $sqlcmd -S $S -E -b -Q $q 2>&1
-    Check ($LASTEXITCODE -eq 0) "restore $db" (($r | Select-Object -First 1) -join ' ')
+    Check ($LASTEXITCODE -eq 0) "restore $db" (($r -join ' | '))
 }
-$r = & $sqlcmd -S $S -U sa -P $env:SA_PW -d RanUser -b -Q "SELECT COUNT(*) AS n FROM sys.tables" 2>&1
-Check ($LASTEXITCODE -eq 0) 'sa อ่านตารางใน RanUser ได้' (($r | Select-Object -Last 1) -join ' ')
+$r = & $sqlcmd -S $S -U sa -P $env:SA_PW -d RanUser -b -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.tables" 2>&1
+Check ($LASTEXITCODE -eq 0) 'sa อ่านตารางใน RanUser ได้' (($r -join ' ').Trim())
 
 Hdr '6) ODBC DSN 32-bit + ทดสอบต่อจากโปรแกรม 32-bit จริง'
 foreach ($n in 'RanUser', 'RanLog') {
@@ -178,6 +251,7 @@ foreach ($s in $servers) {
     if ($p.HasExited) { $detail += " exitcode=$($p.ExitCode)" }
     if ($title) { $detail += " window='$title'" }
     Check $listen "$($s.name) ฟังพอร์ต $($s.port)" $detail
+    DumpWindows $p.Id $s.name
 }
 
 Hdr '10) เชื่อมต่อ TCP เข้าพอร์ตจริง'
@@ -202,6 +276,15 @@ Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 
 }
 (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 3000, 3004, 3003, 8123, 2001, 2003, 2008, 2002 } |
     Select-Object LocalAddress, LocalPort, OwningProcess | Format-Table | Out-String) | ForEach-Object { Log $_ }
+try {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+    $bmp.Save("$out\screenshot.png")
+    Log '    บันทึก screenshot.png'
+} catch { Log "    screenshot ไม่ได้: $($_.Exception.Message)" }
 foreach ($k in $procs.Keys) { try { if (-not $procs[$k].HasExited) { Stop-Process -Id $procs[$k].Id -Force -ErrorAction SilentlyContinue } } catch { } }
 
 Hdr 'สรุป'
