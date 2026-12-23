@@ -29,7 +29,7 @@ public class W32 {
   [DllImport("user32.dll")] static extern int GetWindowText(IntPtr hWnd, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
-  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
   const uint BM_CLICK = 0x00F5;
   delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
   static string Txt(IntPtr h) {
@@ -45,7 +45,7 @@ public class W32 {
         EnumChildWindows(h, (c, l2) => {
           var t = Txt(c);
           if (t != null && t.Replace("&", "").Trim().ToLower() == w) {
-            SendMessage(c, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+            PostMessage(c, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
             done.Add(want + " (" + t + ")");
           }
           return true;
