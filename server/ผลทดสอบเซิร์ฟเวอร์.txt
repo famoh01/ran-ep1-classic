@@ -1,0 +1,98 @@
+========================================================================
+ ทดสอบชุดเซิร์ฟเวอร์ EP1 — ตรวจในเครื่อง Linux (ไม่มี Windows/SQL)
+========================================================================
+
+[ชั้น 1] .exe เป็นโปรแกรม Windows 32-bit จริงไหม
+  PASS  [1]SvrSession.exe = PE x86 (32-bit)  (1,367,040 ไบต์)
+  PASS  [2]SvrField.exe = PE x86 (32-bit)  (3,267,584 ไบต์)
+  PASS  [3]SvrAgent.exe = PE x86 (32-bit)  (2,920,960 ไบต์)
+  PASS  [4]SvrLogin.exe = PE x86 (32-bit)  (1,374,208 ไบต์)
+  PASS  BugTrap.dll = PE x86 (32-bit)  (230,400 ไบต์)
+
+[ชั้น 2] ไฟล์ข้อมูลที่ exe ขอ (จาก strings ใน .exe) vs ที่จัดไว้
+  PASS  data/glogic/glogic.rcc  (1,953,152 ไบต์)
+  PASS  data/glogic/level.rcc  (19,489,706 ไบต์)
+  PASS  data/glogic/npctalk/npctalk.rcc  (560,411 ไบต์)
+  PASS  data/glogic/quest/quest.rcc  (460,614 ไบต์)
+  PASS  data/glogicserver/glogicserver.rcc  (283,045 ไบต์)
+  PASS  data/animation/animation.rcc  (1,134,561 ไบต์)
+  PASS  data/effect/effect.rcc  (2,493,867 ไบต์)
+  PASS  data/effect/char/effectchar.rcc  (91,534 ไบต์)
+  PASS  data/skinobject/skinobject.rcc  (7,517,041 ไบต์)
+  PASS  data/map/*.wld (1.4 GB) — ไม่ต้องก๊อป: RUN_EP1.bat สร้าง junction ไป client\data\map  (link)
+  PASS  mapslist.ini อยู่ใน glogic.rcc (ไม่ต้องมีไฟล์แยก)
+  PASS  busstation.ini อยู่ใน glogic.rcc (ไม่ต้องมีไฟล์แยก)
+  PASS  taxistation.ini อยู่ใน glogic.rcc (ไม่ต้องมีไฟล์แยก)
+  PASS  comment.ini อยู่ใน glogic.rcc (ไม่ต้องมีไฟล์แยก)
+  PASS  itemmix.ini อยู่ใน glogic.rcc (ไม่ต้องมีไฟล์แยก)
+  PASS  autolevelset.ini อยู่ใน glogicserver.rcc (ไม่ต้องมีไฟล์แยก)
+  PASS  period.ini อยู่ใน glogicserver.rcc (ไม่ต้องมีไฟล์แยก)
+
+  -- rcc ทุกไฟล์เปิดได้ --
+  PASS  data/animation/animation.rcc เปิดได้  (3640 entry)
+  PASS  data/effect/char/effectchar.rcc เปิดได้  (223 entry)
+  PASS  data/effect/effect.rcc เปิดได้  (3092 entry)
+  PASS  data/glogic/glogic.rcc เปิดได้  (283 entry)
+  PASS  data/glogic/level.rcc เปิดได้  (207 entry)
+  PASS  data/glogic/npctalk/npctalk.rcc เปิดได้  (345 entry)
+  PASS  data/glogic/quest/quest.rcc เปิดได้  (702 entry)
+  PASS  data/glogicserver/glogicserver.rcc เปิดได้  (337 entry)
+  PASS  data/skinobject/skinobject.rcc เปิดได้  (14719 entry)
+  PASS  glogic.rcc = ไฟล์ตัวเดียวกับที่แพตช์ EP1 (ไอเทม 10,363 / cap 197 / GRADE 9)
+
+[ชั้น 3] ตรรกะแก้ IP/รหัสใน cfg — ทาบแบบ token เหมือน apply_cfg.ps1
+  PASS  [1]SvrSession.ini: แก้ 3 บรรทัด, ไม่เหลือ placeholder, รันซ้ำไม่เพี้ยน
+        server_ip 127.0.0.1
+        user_odbc_pass Passw0rd!#$%
+        log_odbc_pass Passw0rd!#$%
+  PASS  [2]SvrField.ini: แก้ 5 บรรทัด, ไม่เหลือ placeholder, รันซ้ำไม่เพี้ยน
+        server_ip 127.0.0.1
+        session_server RanEP1_Session 127.0.0.1 3000 sa Passw0rd!#$%
+        agent_server RanEP1_Agent 127.0.0.1
+        user_odbc_pass Passw0rd!#$%
+        log_odbc_pass Passw0rd!#$%
+  PASS  [3]SvrAgent.ini: แก้ 5 บรรทัด, ไม่เหลือ placeholder, รันซ้ำไม่เพี้ยน
+        server_ip 127.0.0.1
+        session_server RanEP1_Session 127.0.0.1 3000 sa Passw0rd!#$%
+        field_server 0 0 RanEP1_Field 127.0.0.1 3004
+        user_odbc_pass Passw0rd!#$%
+        log_odbc_pass Passw0rd!#$%
+  PASS  [4]SvrLogin.ini: แก้ 2 บรรทัด, ไม่เหลือ placeholder, รันซ้ำไม่เพี้ยน
+        server_ip 127.0.0.1
+        session_server RanEP1_Session 127.0.0.1 3000 sa Passw0rd!#$%
+  PASS  บรรทัด field_server ยังมีพอร์ต 3004 ครบ (บั๊กเดิมถูกแก้แล้ว)  (field_server 0 0 RanEP1_Field 127.0.0.1 3004)
+
+[ชั้น 4] เข้ารหัส client param.ini (AES-256-ECB, header u32=5)
+  PASS  คีย์ในสเปก 31 ตัวอักษร + NUL 1 = 32 ไบต์ (AES-256) — ต้อง pad ในสคริปต์
+  PASS  plaintext ขนาดทวีคูณ 16  (1120 ไบต์)
+  PASS  header = u32LE 5
+  PASS  client LoginAddress = 127.0.0.1 → เล่นเครื่องเดียวใช้ได้เลย
+  PASS  แก้ IP → เข้ารหัส → ถอดกลับได้ค่าใหม่ถูก
+
+[ชั้น 5] จำลอง chain การเชื่อมต่อ 4 เซิร์ฟเวอร์ บนพอร์ตจริงตาม cfg
+        [1]SvrSession.ini: RanEP1_Session ip=127.0.0.1 service=3000
+        [2]SvrField.ini: RanEP1_Field ip=127.0.0.1 service=3004
+        [3]SvrAgent.ini: RanEP1_Agent ip=127.0.0.1 service=3003
+        [4]SvrLogin.ini: RanEP1_Login ip=127.0.0.1 service=8123
+  PASS  4 พอร์ต service ไม่ชนกัน
+  PASS  ทุกตัวชี้ Session 127.0.0.1:3000
+  PASS  Agent → Field 127.0.0.1:3004
+  PASS  Field → Agent 127.0.0.1
+  PASS  Login ฟัง 8123 = พอร์ตที่ client ต่อ
+  PASS  จำลอง Session ฟังพอร์ต 3000
+  PASS  จำลอง Field ฟังพอร์ต 3004
+  PASS  จำลอง Agent ฟังพอร์ต 3003
+  PASS  จำลอง Login ฟังพอร์ต 8123
+  PASS  Login → Session:3000 เชื่อมได้
+  PASS  Field → Session:3000 เชื่อมได้
+  PASS  Field → Agent:3004 เชื่อมได้
+  PASS  Agent → Session:3000 เชื่อมได้
+  PASS  Agent → Field:3004 เชื่อมได้
+  PASS  client → Login:8123 เชื่อมได้
+
+========================================================================
+ สรุป: PASS 57   FAIL 0
+========================================================================
+
+  หมายเหตุ: ชั้น 1-4 = ตรวจของจริงในชุดไฟล์  |  ชั้น 5 = จำลองบนพอร์ตจริง
+  ส่วนที่ทดสอบในเครื่องนี้ไม่ได้: การรัน .exe (ต้อง Windows) และต่อ SQL Server จริง
