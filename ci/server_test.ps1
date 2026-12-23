@@ -288,7 +288,21 @@ foreach ($s in $plan) {
     catch { Log "  start $($s.name) ไม่ได้: $($_.Exception.Message)"; continue }
     Start-Sleep -Seconds 3
     $p = $procs[$s.name]
-    foreach ($b in $s.bufs) { ClickBtn $p.Id $b $s.name $p; Start-Sleep -Milliseconds 900 }
+    foreach ($b in $s.bufs) {
+        $respBefore = IsResp $p
+        ClickBtn $p.Id $b $s.name $p
+        $states = @()
+        for ($k = 0; $k -lt 8; $k++) { Start-Sleep -Milliseconds 400; $states += $(if (IsResp $p) { 'R' } else { 'X' }) }
+        $after = IsResp $p
+        Info "กด '$b' -> responding ก่อน=$respBefore หลัง=$after  (ยิงตรวจ 8 ครั้ง: $($states -join ''))"
+        if (-not $after) {
+            Info "'$b' ทำให้หน้าต่างค้าง -> ลองกด Pause/Execute เพื่อปลดล็อก"
+            ClickBtn $p.Id 'Pause' $s.name $p; Start-Sleep -Seconds 2
+            ClickBtn $p.Id 'Execute' $s.name $p; Start-Sleep -Seconds 2
+            Info "responding หลังลองปลดล็อก = $(IsResp $p)"
+            break
+        }
+    }
     $listen = WaitPort $s.port $s.wait $p $s.name
     $detail = ''
     try { $p.Refresh(); $detail = "alive=$(-not $p.HasExited) responding=$($p.Responding) title='$($p.MainWindowTitle)'" } catch { }
