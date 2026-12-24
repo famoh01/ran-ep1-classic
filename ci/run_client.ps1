@@ -89,59 +89,37 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
-Hdr 'C4) ล็อกอิน v7 - ปิด HackShield + ลองพิมพ์/คลิกหลายแบบ'
-$src7 = @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public class G7 {
-  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll")] static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
-  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
-  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
-  [DllImport("user32.dll")] static extern short VkKeyScan(char c);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  public static void Prep(IntPtr h) {
-    ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, 0, 0, 1024, 768, 0x0040);
-    keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero);
-    System.Threading.Thread.Sleep(150); SetForegroundWindow(h); System.Threading.Thread.Sleep(400); }
-  public static void Click(int x, int y) {
-    SetCursorPos(x, y); System.Threading.Thread.Sleep(300);
-    mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(130);
-    mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(450); }
-  public static void Type(string s) {
-    foreach (char c in s) { short v = VkKeyScan(c); if (v == -1) continue;
-      byte vk = (byte)(v & 0xFF); bool sh = ((v >> 8) & 1) != 0;
-      if (sh) keybd_event(0x10, 0, 0, IntPtr.Zero);
-      keybd_event(vk, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80);
-      keybd_event(vk, 0, 2, IntPtr.Zero);
-      if (sh) keybd_event(0x10, 0, 2, IntPtr.Zero);
-      System.Threading.Thread.Sleep(120); } }
-  public static void Enter() { keybd_event(0x0D, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(90);
-    keybd_event(0x0D, 0, 2, IntPtr.Zero); System.Threading.Thread.Sleep(200); }
-}
-"@
-& {
-    try { Add-Type -TypeDefinition $src7 -ErrorAction Stop } catch { Log ('    FAIL: ' + $_.Exception.Message); return }
-    $game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $game) { Log '    ไม่พบเกม'; return }
-    $h = $game.MainWindowHandle
-    [G7]::Prep($h)
-    Info ('โฟกัส fg=' + ([G7]::GetForegroundWindow() -eq $h))
-    Start-Sleep -Milliseconds 600; Shot 'v7-00'
-    Log '    [1] คลิกช่องชื่อผู้ใช้ (500,292) แล้วพิมพ์ test01'
-    [G7]::Click(500, 292)
-    [G7]::Type('test01')
-    Start-Sleep -Seconds 1; Shot 'v7-01-id'
-    Log '    [2] คลิกช่องรหัส (500,485) แล้วพิมพ์ test1234'
-    [G7]::Click(500, 485)
-    [G7]::Type('test1234')
-    Start-Sleep -Seconds 1; Shot 'v7-02-pw'
-    Log '    [3] กด Enter'
-    [G7]::Enter(); Start-Sleep -Seconds 4; Shot 'v7-03-enter'
-    foreach ($k in 1..4) { Start-Sleep -Seconds 8; Shot ('v7-1' + $k) }
-    try { $game.Refresh(); Info ('ram=' + [math]::Round($game.WorkingSet64/1MB) + 'MB resp=' + $game.Responding) } catch { }
+Hdr 'C4) ดู param.ini + ลองส่ง account ทาง command line'
+$pin = Join-Path $clientRoot 'param.ini'
+if (Test-Path -LiteralPath $pin) {
+    $b = [System.IO.File]::ReadAllBytes($pin)
+    Info ("param.ini = " + $b.Length + " ไบต์")
+    $hex = ($b[0..([Math]::Min(79, $b.Length - 1))] | ForEach-Object { $_.ToString('x2') }) -join ' '
+    Log ('    hex(80): ' + $hex)
+    foreach ($k in 0x00, 0xFF, 0x55, 0xAA, 0x5A, 0x0F) {
+        $txt = -join ($b | ForEach-Object { [char]($this = $_ -bxor $k) })
+        $printable = ($txt.ToCharArray() | Where-Object { $_ -ge ' ' -and $_ -le '~' }).Count
+        if ($printable -gt ($b.Length * 0.6)) { Log ("    XOR 0x" + $k.ToString('x2') + " -> " + ($txt.Substring(0, [Math]::Min(160, $txt.Length)) -replace "[^\x20-\x7E]", '.')) }
+    }
+} else { Log '    ไม่มี param.ini' }
+
+Log '    --- ปิดเกมเดิม แล้วลองหลายแบบ ---'
+Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
+Start-Sleep -Seconds 3
+$variants = @(
+    @{ tag = 'run1'; args = 'app_run test01 test1234' },
+    @{ tag = 'run2'; args = 'app_run test01 test1234 127.0.0.1 6161' },
+    @{ tag = 'run3'; args = 'test01 test1234 127.0.0.1' }
+)
+foreach ($v in $variants) {
+    Info ("ลอง: MiniA.exe " + $v.args)
+    $p2 = Start-Process -FilePath (Join-Path $clientRoot 'MiniA.exe') -ArgumentList $v.args -WorkingDirectory $clientRoot -PassThru
+    Start-Sleep -Seconds 55
+    try { $p2.Refresh(); Info ("  ram=" + [math]::Round($p2.WorkingSet64/1MB) + "MB title='" + $p2.MainWindowTitle + "'") } catch { }
+    Shot ('cli-' + $v.tag)
+    Start-Sleep -Seconds 12
+    Shot ('cli-' + $v.tag + 'b')
+    try { $p2.Kill() } catch { }
+    Start-Sleep -Seconds 5
 }
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
