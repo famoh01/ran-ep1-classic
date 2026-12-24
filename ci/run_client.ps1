@@ -89,37 +89,69 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
-Hdr 'C4) ดู param.ini + ลองส่ง account ทาง command line'
-$pin = Join-Path $clientRoot 'param.ini'
-if (Test-Path -LiteralPath $pin) {
-    $b = [System.IO.File]::ReadAllBytes($pin)
-    Info ("param.ini = " + $b.Length + " ไบต์")
-    $hex = ($b[0..([Math]::Min(79, $b.Length - 1))] | ForEach-Object { $_.ToString('x2') }) -join ' '
-    Log ('    hex(80): ' + $hex)
-    foreach ($k in 0x00, 0xFF, 0x55, 0xAA, 0x5A, 0x0F) {
-        $txt = -join ($b | ForEach-Object { [char]($this = $_ -bxor $k) })
-        $printable = ($txt.ToCharArray() | Where-Object { $_ -ge ' ' -and $_ -le '~' }).Count
-        if ($printable -gt ($b.Length * 0.6)) { Log ("    XOR 0x" + $k.ToString('x2') + " -> " + ($txt.Substring(0, [Math]::Min(160, $txt.Length)) -replace "[^\x20-\x7E]", '.')) }
+Hdr 'C4) v9 - หา window จริงใต้จุดคลิก + โฟกัสของเกม'
+$src9 = @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public class G9 {
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct GUITHREADINFO { public int cbSize; public uint flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public int l, t, r, b; }
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint tid, ref GUITHREADINFO gi);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SetActiveWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern short VkKeyScan(char c);
+  public static string At(int x, int y) {
+    POINT p; p.X = x; p.Y = y;
+    IntPtr h = WindowFromPoint(p);
+    StringBuilder c = new StringBuilder(128); GetClassName(h, c, 128);
+    uint pid; uint tid = GetWindowThreadProcessId(h, out pid);
+    return "hwnd=" + h.ToInt64() + " class=[" + c + "] pid=" + pid + " tid=" + tid;
+  }
+  public static string FocusInfo(IntPtr main) {
+    uint pid; uint tid = GetWindowThreadProcessId(main, out pid);
+    GUITHREADINFO gi = new GUITHREADINFO(); gi.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+    if (!GetGUIThreadInfo(tid, ref gi)) return "GetGUIThreadInfo fail";
+    StringBuilder c = new StringBuilder(128); GetClassName(gi.hwndFocus, c, 128);
+    return "active=" + gi.hwndActive.ToInt64() + " focus=" + gi.hwndFocus.ToInt64() + " focusClass=[" + c + "] tid=" + tid;
+  }
+  public static void Click(int x, int y) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(250);
+    mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(120);
+    mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(400); }
+  public static void Type(string s) {
+    foreach (char c in s) { short v = VkKeyScan(c); if (v == -1) continue;
+      byte vk = (byte)(v & 0xFF);
+      keybd_event(vk, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80);
+      keybd_event(vk, 0, 2, IntPtr.Zero); System.Threading.Thread.Sleep(120); } }
+  public static void Enter() { keybd_event(0x0D, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(90); keybd_event(0x0D, 0, 2, IntPtr.Zero); }
+}
+"@
+& {
+    try { Add-Type -TypeDefinition $src9 -ErrorAction Stop } catch { Log ('    FAIL: ' + $_.Exception.Message); return }
+    $game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $game) { Log '    ไม่พบเกม'; return }
+    $h = $game.MainWindowHandle
+    Log ('    โฟกัสก่อน: ' + [G9]::FocusInfo($h))
+    foreach ($pt in @(@(500,292), @(500,485), @(560,485), @(518,427))) {
+        Log ('    ที่ (' + $pt[0] + ',' + $pt[1] + ') -> ' + [G9]::At($pt[0], $pt[1]))
     }
-} else { Log '    ไม่มี param.ini' }
-
-Log '    --- ปิดเกมเดิม แล้วลองหลายแบบ ---'
-Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
-Start-Sleep -Seconds 3
-$variants = @(
-    @{ tag = 'run1'; args = 'app_run test01 test1234' },
-    @{ tag = 'run2'; args = 'app_run test01 test1234 127.0.0.1 6161' },
-    @{ tag = 'run3'; args = 'test01 test1234 127.0.0.1' }
-)
-foreach ($v in $variants) {
-    Info ("ลอง: MiniA.exe " + $v.args)
-    $p2 = Start-Process -FilePath (Join-Path $clientRoot 'MiniA.exe') -ArgumentList $v.args -WorkingDirectory $clientRoot -PassThru
-    Start-Sleep -Seconds 55
-    try { $p2.Refresh(); Info ("  ram=" + [math]::Round($p2.WorkingSet64/1MB) + "MB title='" + $p2.MainWindowTitle + "'") } catch { }
-    Shot ('cli-' + $v.tag)
-    Start-Sleep -Seconds 12
-    Shot ('cli-' + $v.tag + 'b')
-    try { $p2.Kill() } catch { }
-    Start-Sleep -Seconds 5
+    Log '    คลิก title bar เพื่อ activate จริง ๆ'
+    [G9]::Click(500, 45); Start-Sleep -Seconds 1
+    Log ('    โฟกัสหลังคลิก title: ' + [G9]::FocusInfo($h))
+    [G9]::Click(500, 292); Start-Sleep -Milliseconds 500
+    Log ('    โฟกัสหลังคลิกช่องชื่อ: ' + [G9]::FocusInfo($h))
+    [G9]::Type('test01'); Start-Sleep -Seconds 1; Shot 'v9-01-id'
+    [G9]::Click(500, 485); [G9]::Type('test1234'); Start-Sleep -Seconds 1; Shot 'v9-02-pw'
+    [G9]::Enter(); Start-Sleep -Seconds 4; Shot 'v9-03'
+    foreach ($k in 1..3) { Start-Sleep -Seconds 8; Shot ('v9-1' + $k) }
 }
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
