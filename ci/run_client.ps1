@@ -89,7 +89,7 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
-Hdr 'C4) v10 - PostMessage เข้า WndProc โดยตรง (mouse + key)'
+Hdr 'C4) v11 - PostMessage เข้า WndProc โดยตรง (mouse + key)'
 $src10 = @"
 using System;
 using System.Text;
@@ -123,10 +123,10 @@ public class GA {
     System.Threading.Thread.Sleep(60);
     PostMessage(h, 0x0102, (IntPtr)code, (IntPtr)0x00000001);
     System.Threading.Thread.Sleep(60);
-    PostMessage(h, 0x0101, (IntPtr)code, (IntPtr)0xC0000001);
+    PostMessage(h, 0x0101, (IntPtr)code, (IntPtr)unchecked((int)0xC0000001));
     System.Threading.Thread.Sleep(120); }
   public static void WmText(IntPtr h, string s) { foreach (char c in s) { WmKey(h, char.ToUpper(c)); } }
-  public static void WmEnter(IntPtr h) { PostMessage(h, 0x0100, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0102, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0101, (IntPtr)0x0D, (IntPtr)0xC0000001); }
+  public static void WmEnter(IntPtr h) { PostMessage(h, 0x0100, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0102, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0101, (IntPtr)0x0D, (IntPtr)unchecked((int)0xC0000001)); }
 }
 "@
 & {
@@ -136,10 +136,10 @@ public class GA {
     $h = $game.MainWindowHandle
     Log ('    ' + [GA]::Prep($h)); Start-Sleep -Milliseconds 600
     Log ('    ' + [GA]::WmClick($h, 500, 292))
-    [GA]::WmText($h, 'test01'); Start-Sleep -Seconds 1; Shot 'v10-01-id'
+    [GA]::WmText($h, 'test01'); Start-Sleep -Seconds 1; Shot 'v11-01-id'
     Log ('    ' + [GA]::WmClick($h, 500, 485))
-    [GA]::WmText($h, 'test1234'); Start-Sleep -Seconds 1; Shot 'v10-02-pw'
-    [GA]::WmEnter($h); Start-Sleep -Seconds 4; Shot 'v10-03'
-    foreach ($k in 1..3) { Start-Sleep -Seconds 8; Shot ('v10-1' + $k) }
+    [GA]::WmText($h, 'test1234'); Start-Sleep -Seconds 1; Shot 'v11-02-pw'
+    [GA]::WmEnter($h); Start-Sleep -Seconds 4; Shot 'v11-03'
+    foreach ($k in 1..3) { Start-Sleep -Seconds 8; Shot ('v11-1' + $k) }
 }
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
