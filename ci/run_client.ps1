@@ -89,56 +89,28 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
-Hdr 'C4) v12 - PostMessage เข้า WndProc โดยตรง (mouse + key)'
-$src10 = @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public class GA {
-  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
-  [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
-  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
-  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
-  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
-  public static string Prep(IntPtr h) {
-    ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, 0, 0, 1024, 768, 0x0040);
-    keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero);
-    System.Threading.Thread.Sleep(150); SetForegroundWindow(h); SetFocus(h);
-    System.Threading.Thread.Sleep(400); return "prep ok"; }
-  public static string WmClick(IntPtr h, int sx, int sy) {
-    POINT p; p.X = sx; p.Y = sy; ScreenToClient(h, ref p);
-    IntPtr lp = (IntPtr)((p.Y << 16) | (p.X & 0xFFFF));
-    PostMessage(h, 0x0200, IntPtr.Zero, lp); System.Threading.Thread.Sleep(120);
-    PostMessage(h, 0x0201, (IntPtr)1, lp);  System.Threading.Thread.Sleep(150);
-    PostMessage(h, 0x0202, IntPtr.Zero, lp); System.Threading.Thread.Sleep(350);
-    return "wmclick client=" + p.X + "," + p.Y; }
-  public static void WmKey(IntPtr h, char c) {
-    int code = (int)c;
-    PostMessage(h, 0x0100, (IntPtr)code, (IntPtr)0x00000001);
-    System.Threading.Thread.Sleep(60);
-    PostMessage(h, 0x0102, (IntPtr)code, (IntPtr)0x00000001);
-    System.Threading.Thread.Sleep(60);
-    PostMessage(h, 0x0101, (IntPtr)code, (IntPtr)unchecked((int)0xC0000001));
-    System.Threading.Thread.Sleep(120); }
-  public static void WmText(IntPtr h, string s) { foreach (char c in s) { WmKey(h, char.ToUpper(c)); } }
-  public static void WmEnter(IntPtr h) { PostMessage(h, 0x0100, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0102, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0101, (IntPtr)0x0D, (IntPtr)unchecked((int)0xC0000001)); }
-}
-"@
+Hdr 'C4) v13 - กด ตกลง ที่กล่อง modal ก่อน แล้วจึงพิมพ์'
 & {
     try { Add-Type -TypeDefinition $src10 -ErrorAction Stop } catch { Log ('    FAIL: ' + $_.Exception.Message); return }
     $game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $game) { Log '    ไม่พบเกม'; return }
     $h = $game.MainWindowHandle
-    Log ('    ' + [GA]::Prep($h)); Start-Sleep -Milliseconds 600
-    Log ('    ' + [GA]::WmClick($h, 500, 292))
-    [GA]::WmText($h, 'test01'); Start-Sleep -Seconds 1; Shot 'v12-01-id'
-    Log ('    ' + [GA]::WmClick($h, 500, 485))
-    [GA]::WmText($h, 'test1234'); Start-Sleep -Seconds 1; Shot 'v12-02-pw'
-    [GA]::WmEnter($h); Start-Sleep -Seconds 4; Shot 'v12-03'
-    foreach ($k in 1..3) { Start-Sleep -Seconds 8; Shot ('v12-1' + $k) }
+    Log ('    ' + [GA]::Prep($h)); Start-Sleep -Milliseconds 800
+    Shot 'v13-00-before'
+    foreach ($pt in @(@(518,427), @(634,427), @(560,485))) {
+        Log ('    PostMessage คลิก (' + $pt[0] + ',' + $pt[1] + ')')
+        [GA]::WmClick($h, $pt[0], $pt[1])
+        Start-Sleep -Milliseconds 900
+        Shot ('v13-click-' + $pt[0] + '_' + $pt[1])
+    }
+    Log '    พิมพ์ชื่อผู้ใช้'
+    [GA]::WmClick($h, 500, 292)
+    [GA]::WmText($h, 'test01'); Start-Sleep -Seconds 1; Shot 'v13-01-id'
+    Log '    พิมพ์รหัสผ่าน'
+    [GA]::WmClick($h, 480, 468)
+    [GA]::WmText($h, 'test1234'); Start-Sleep -Seconds 1; Shot 'v13-02-pw'
+    [GA]::WmClick($h, 560, 485); Start-Sleep -Seconds 4; Shot 'v13-03'
+    [GA]::WmEnter($h); Start-Sleep -Seconds 4; Shot 'v13-04'
+    foreach ($k in 1..3) { Start-Sleep -Seconds 8; Shot ('v13-1' + $k) }
 }
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
