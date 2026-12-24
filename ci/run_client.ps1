@@ -84,59 +84,90 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
-Hdr 'C4) ล็อกอินอัตโนมัติ (คลิก + พิมพ์)'
+Hdr 'C4) ล็อกอินอัตโนมัติ v2 (SendInput ระดับไดรเวอร์ + บังคับโฟกัส)'
 $injSrc = @"
 using System;
+using System.Text;
 using System.Runtime.InteropServices;
-public class Inj {
-  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
-  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, IntPtr e);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
-  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
-  [DllImport("user32.dll")] public static extern short VkKeyScan(char c);
-  public static void Click(int x, int y) {
-    SetCursorPos(x, y); System.Threading.Thread.Sleep(300);
-    mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(120);
-    mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(400);
+public class Inj2 {
+  [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr ex; }
+  [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr ex; }
+  [StructLayout(LayoutKind.Explicit)] struct UINPUT { [FieldOffset(0)] public uint type; [FieldOffset(4)] public MOUSEINPUT mi; [FieldOffset(4)] public KEYBDINPUT ki; }
+  [DllImport("user32.dll")] static extern uint SendInput(uint n, UINPUT[] p, int cb);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool f);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern short VkKeyScan(char c);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint vk, uint type);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+
+  const uint SC = 0x0008, KU = 0x0002;
+
+  public static string ForceFocus(IntPtr h) {
+    ShowWindow(h, 9);
+    SetWindowPos(h, IntPtr.Zero, 0, 0, 1024, 768, 0x0040);
+    uint pid; uint tid = GetWindowThreadProcessId(h, out pid);
+    uint me = GetCurrentThreadId();
+    AttachThreadInput(me, tid, true);
+    BringWindowToTop(h); SetForegroundWindow(h);
+    AttachThreadInput(me, tid, false);
+    System.Threading.Thread.Sleep(800);
+    return "foreground=" + (GetForegroundWindow() == h);
   }
-  public static void Type(string s) {
+  public static void KeyScan(ushort vk) {
+    UINPUT d = new UINPUT(); d.type = 1; d.ki.wVk = vk; d.ki.wScan = (ushort)MapVirtualKey(vk, 0); d.ki.dwFlags = SC;
+    UINPUT u = new UINPUT(); u.type = 1; u.ki.wVk = vk; u.ki.wScan = d.ki.wScan; u.ki.dwFlags = SC | KU;
+    SendInput(1, new UINPUT[] { d }, Marshal.SizeOf(typeof(UINPUT)));
+    System.Threading.Thread.Sleep(70);
+    SendInput(1, new UINPUT[] { u }, Marshal.SizeOf(typeof(UINPUT)));
+    System.Threading.Thread.Sleep(120);
+  }
+  public static void TypeText(string s) {
     foreach (char c in s) {
       short v = VkKeyScan(c); if (v == -1) continue;
-      byte vk = (byte)(v & 0xFF); bool sh = ((v >> 8) & 1) != 0;
-      if (sh) keybd_event(0x10, 0, 0, IntPtr.Zero);
-      keybd_event(vk, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(70);
-      keybd_event(vk, 0, 2, IntPtr.Zero);
-      if (sh) keybd_event(0x10, 0, 2, IntPtr.Zero);
-      System.Threading.Thread.Sleep(110);
+      ushort vk = (ushort)(v & 0xFF); bool sh = ((v >> 8) & 1) != 0;
+      if (sh) KeyScan(0x10);
+      KeyScan(vk);
+      if (sh) { UINPUT u = new UINPUT(); u.type = 1; u.ki.wVk = 0x10; u.ki.wScan = (ushort)MapVirtualKey(0x10, 0); u.ki.dwFlags = SC | KU;
+        SendInput(1, new UINPUT[] { u }, Marshal.SizeOf(typeof(UINPUT))); }
     }
   }
-  public static void Key(byte vk) { keybd_event(vk, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80); keybd_event(vk, 0, 2, IntPtr.Zero); System.Threading.Thread.Sleep(150); }
-  public static void Clear(int n) { for (int i = 0; i < n; i++) Key(0x08); }
-  public static void Focus(IntPtr h) { ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, 0, 0, 1024, 768, 0x0040); SetForegroundWindow(h); System.Threading.Thread.Sleep(600); }
+  public static void Click(int x, int y) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(250);
+    int w = GetSystemMetrics(0), hh = GetSystemMetrics(1);
+    int ax = (int)(x * 65535.0 / (w - 1)), ay = (int)(y * 65535.0 / (hh - 1));
+    UINPUT m = new UINPUT(); m.type = 0; m.mi.dx = ax; m.mi.dy = ay; m.mi.dwFlags = 0x8001;
+    UINPUT d = new UINPUT(); d.type = 0; d.mi.dx = ax; d.mi.dy = ay; d.mi.dwFlags = 0x8002;
+    UINPUT u = new UINPUT(); u.type = 0; u.mi.dx = ax; u.mi.dy = ay; u.mi.dwFlags = 0x8004;
+    SendInput(1, new UINPUT[] { m }, Marshal.SizeOf(typeof(UINPUT))); System.Threading.Thread.Sleep(120);
+    SendInput(1, new UINPUT[] { d }, Marshal.SizeOf(typeof(UINPUT))); System.Threading.Thread.Sleep(150);
+    SendInput(1, new UINPUT[] { u }, Marshal.SizeOf(typeof(UINPUT))); System.Threading.Thread.Sleep(450);
+  }
 }
 "@
-& {
-  Add-Type -TypeDefinition $injSrc -ErrorAction Stop
-  $game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
-  if (-not $game) { Log '    ไม่พบโปรเซสเกม'; return }
-  $h = $game.MainWindowHandle
-  [Inj]::Focus($h)
-  Shot 'login-00-ready'
-
-  Log '    คลิกช่องชื่อผู้ใช้ (500,292) + พิมพ์ test01'
-  [Inj]::Click(500, 292); [Inj]::Clear(15); [Inj]::Type('test01')
-  Start-Sleep -Seconds 1; Shot 'login-01-id'
-
-  Log '    คลิกช่องรหัสผ่าน (500,485) + พิมพ์ test1234'
-  [Inj]::Click(500, 485); [Inj]::Clear(15); [Inj]::Type('test1234')
-  Start-Sleep -Seconds 1; Shot 'login-02-pw'
-
-  Log '    กด Enter'
-  [Inj]::Key(0x0D)
-  Start-Sleep -Seconds 3; Shot 'login-03-enter'
-  foreach ($k in 1..6) { Start-Sleep -Seconds 6; Shot ('login-1' + $k) }
-  try { $game.Refresh(); Info ('สถานะเกม: ram=' + [math]::Round($game.WorkingSet64/1MB) + 'MB resp=' + $game.Responding + " title='" + $game.MainWindowTitle + "'") } catch { }
-}
+try { Add-Type -TypeDefinition $injSrc -ErrorAction Stop } catch { Log ('    Add-Type ไม่ผ่าน: ' + $_.Exception.Message) }
+$game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($game) {
+    $h = $game.MainWindowHandle
+    Info ("โฟกัส: " + [Inj2]::ForceFocus($h))
+    Start-Sleep -Seconds 1; Shot 'v2-00'
+    Log '    พิมพ์ test01 ที่ช่องชื่อผู้ใช้'
+    [Inj2]::Click(500, 292); Start-Sleep -Milliseconds 500
+    [Inj2]::TypeText('test01')
+    Start-Sleep -Seconds 1; Shot 'v2-01-id'
+    Log '    คลิกช่องรหัสผ่าน + พิมพ์ test1234'
+    [Inj2]::Click(500, 485); Start-Sleep -Milliseconds 500
+    [Inj2]::TypeText('test1234')
+    Start-Sleep -Seconds 1; Shot 'v2-02-pw'
+    Log '    กด Enter'
+    [Inj2]::KeyScan(0x0D)
+    Start-Sleep -Seconds 3; Shot 'v2-03-enter'
+    foreach ($k in 1..5) { Start-Sleep -Seconds 7; Shot ('v2-1' + $k) }
+} else { Log '    ไม่พบโปรเซสเกม' }
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
