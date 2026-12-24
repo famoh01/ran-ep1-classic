@@ -84,91 +84,105 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
-Hdr 'C4) ล็อกอินอัตโนมัติ v4 (PostMessage + SendInput + คลิกปุ่ม)'
-$src2 = @"
+Hdr 'C4) ล็อกอิน v5 - ทดลองหลายวิธี + ดู class หน้าต่าง'
+$src5 = @"
 using System;
+using System.Text;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
-public class G4 {
+public class G5 {
   [StructLayout(LayoutKind.Sequential)] struct KI { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr ex; }
   [StructLayout(LayoutKind.Sequential)] struct MI { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr ex; }
   [StructLayout(LayoutKind.Explicit)] struct UI { [FieldOffset(0)] public uint type; [FieldOffset(4)] public MI mi; [FieldOffset(4)] public KI ki; }
   [DllImport("user32.dll")] static extern uint SendInput(uint n, UI[] p, int cb);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
-  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint vk, uint t);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EP cb, IntPtr p);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EP cb, IntPtr p);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Auto)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Auto)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern short VkKeyScan(char c);
-  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
-  const uint SC = 8, KU = 2;
-  public static string Focus(IntPtr h) {
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint vk, uint t);
+  delegate bool EP(IntPtr h, IntPtr p);
+  static uint _pid; static List<string> _ls;
+  static bool OnChild(IntPtr h, IntPtr p) {
+    StringBuilder c = new StringBuilder(128); GetClassName(h, c, 128);
+    StringBuilder t = new StringBuilder(128); GetWindowText(h, t, 128);
+    _ls.Add("  child [" + c + "] '" + t + "'");
+    return true;
+  }
+  static bool OnTop(IntPtr h, IntPtr p) {
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    if (pid == _pid) {
+      StringBuilder c = new StringBuilder(128); GetClassName(h, c, 128);
+      StringBuilder t = new StringBuilder(128); GetWindowText(h, t, 128);
+      _ls.Add("TOP [" + c + "] '" + t + "'");
+      EnumChildWindows(h, new EP(OnChild), IntPtr.Zero);
+    }
+    return true;
+  }
+  public static string[] Tree(uint pid) { _pid = pid; _ls = new List<string>(); EnumWindows(new EP(OnTop), IntPtr.Zero); return _ls.ToArray(); }
+  public static void Prep(IntPtr h) {
     ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, 0, 0, 1024, 768, 0x0040);
     keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero);
-    System.Threading.Thread.Sleep(200); BringWindowToTop(h); SetForegroundWindow(h);
-    System.Threading.Thread.Sleep(600);
-    return "fg=" + (GetForegroundWindow() == h);
+    System.Threading.Thread.Sleep(150); BringWindowToTop(h); SetForegroundWindow(h); System.Threading.Thread.Sleep(500);
   }
-  public static void Post(IntPtr h, string s) {
-    foreach (char c in s) { PostMessage(h, 0x0102, (IntPtr)c, IntPtr.Zero); System.Threading.Thread.Sleep(70); }
+  public static void RelClick(int x, int y) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(250);
+    mouse_event(0x0001, (uint)x, (uint)y, 0, IntPtr.Zero); System.Threading.Thread.Sleep(200);
+    mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(120);
+    mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(400);
   }
-  static void KS(ushort vk, bool up) {
-    UI u = new UI(); u.type = 1; u.ki.wVk = vk; u.ki.wScan = (ushort)MapVirtualKey(vk, 0); u.ki.dwFlags = up ? (SC | KU) : SC;
-    SendInput(1, new UI[] { u }, Marshal.SizeOf(typeof(UI)));
-  }
-  public static void Key(ushort vk) { KS(vk, false); System.Threading.Thread.Sleep(60); KS(vk, true); System.Threading.Thread.Sleep(110); }
-  public static void TypeText(string s) {
-    foreach (char c in s) { short v = VkKeyScan(c); if (v == -1) continue;
-      ushort vk = (ushort)(v & 0xFF); bool sh = ((v >> 8) & 1) != 0;
-      if (sh) { KS(0x10, false); System.Threading.Thread.Sleep(40); }
-      Key(vk);
-      if (sh) KS(0x10, true); }
-  }
-  public static void Click(int x, int y) {
-    SetCursorPos(x, y); System.Threading.Thread.Sleep(200);
-    int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
-    int ax = (int)(x * 65535.0 / (w - 1)), ay = (int)(y * 65535.0 / (h - 1));
-    UI d = new UI(); d.type = 0; d.mi.dx = ax; d.mi.dy = ay; d.mi.dwFlags = 0x8002;
-    UI u = new UI(); u.type = 0; u.mi.dx = ax; u.mi.dy = ay; u.mi.dwFlags = 0x8004;
-    SendInput(1, new UI[] { d }, Marshal.SizeOf(typeof(UI))); System.Threading.Thread.Sleep(150);
-    SendInput(1, new UI[] { u }, Marshal.SizeOf(typeof(UI))); System.Threading.Thread.Sleep(400);
-    PostMessage(0, 0, IntPtr.Zero, IntPtr.Zero);
-  }
-  public static void ClickWin(IntPtr h, int x, int y) {
+  public static void WinClick(IntPtr h, int x, int y) {
     IntPtr lp = (IntPtr)((y << 16) | (x & 0xFFFF));
-    PostMessage(h, 0x0200, IntPtr.Zero, lp);
-    PostMessage(h, 0x0201, (IntPtr)1, lp);
-    PostMessage(h, 0x0202, IntPtr.Zero, lp);
-    System.Threading.Thread.Sleep(300);
+    PostMessage(h, 0x0200, IntPtr.Zero, lp); System.Threading.Thread.Sleep(80);
+    PostMessage(h, 0x0201, (IntPtr)1, lp); System.Threading.Thread.Sleep(120);
+    PostMessage(h, 0x0202, IntPtr.Zero, lp); System.Threading.Thread.Sleep(300);
+  }
+  public static void VkType(string s) {
+    foreach (char c in s) {
+      short v = VkKeyScan(c); if (v == -1) continue;
+      byte vk = (byte)(v & 0xFF);
+      keybd_event(vk, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(70);
+      keybd_event(vk, 0, 2, IntPtr.Zero); System.Threading.Thread.Sleep(110);
+    }
+  }
+  public static void SendKeysMsg(IntPtr h, string s) {
+    foreach (char c in s) { SendMessage(h, 0x0102, (IntPtr)c, (IntPtr)1); System.Threading.Thread.Sleep(70); }
   }
 }
 "@
 & {
-    try { Add-Type -TypeDefinition $src2 -ErrorAction Stop; Log '    คอมไพล์ตัวอินพุต OK' } catch { Log ('    Add-Type FAIL: ' + $_.Exception.Message); return }
+    try { Add-Type -TypeDefinition $src5 -ErrorAction Stop; Log '    คอมไพล์ OK' } catch { Log ('    Add-Type FAIL: ' + $_.Exception.Message); return }
     $game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $game) { Log '    ไม่พบโปรเซสเกม'; return }
+    if (-not $game) { Log '    ไม่พบเกม'; return }
     $h = $game.MainWindowHandle
-    Log ('    โฟกัส: ' + [G4]::Focus($h))
-    Start-Sleep -Milliseconds 800; Shot 'v4-00'
-    Log '    [1] คลิกช่องชื่อผู้ใช้ + PostMessage test01'
-    [G4]::Click(500, 292); Start-Sleep -Milliseconds 400
-    [G4]::Post($h, 'test01'); Start-Sleep -Seconds 1; Shot 'v4-01-post-id'
-    Log '    [2] SendInput พิมพ์เพิ่ม'
-    [G4]::TypeText('test01'); Start-Sleep -Seconds 1; Shot 'v4-02-type-id'
-    Log '    [3] คลิกช่องรหัส + PostMessage/SendInput'
-    [G4]::Click(500, 485); Start-Sleep -Milliseconds 400
-    [G4]::Post($h, 'test1234'); Start-Sleep -Milliseconds 600
-    [G4]::TypeText('test1234'); Start-Sleep -Seconds 1; Shot 'v4-03-pw'
-    Log '    [4] คลิกปุ่มตกลงล่าง (560,485)'
-    [G4]::Click(560, 485); Start-Sleep -Seconds 2; Shot 'v4-04-ok1'
-    Log '    [5] คลิกปุ่มตกลงในกล่อง (518,427)'
-    [G4]::Click(518, 427); Start-Sleep -Seconds 2; Shot 'v4-05-ok2'
-    Log '    [6] กด Enter'
-    [G4]::Key(0x0D); Start-Sleep -Seconds 3; Shot 'v4-06-enter'
-    foreach ($k in 1..4) { Start-Sleep -Seconds 8; Shot ('v4-1' + $k) }
-    try { $game.Refresh(); Info ('สถานะเกม: ram=' + [math]::Round($game.WorkingSet64/1MB) + 'MB resp=' + $game.Responding) } catch { }
+    Log '    --- หน้าต่างทั้งหมดของเกม ---'
+    [G5]::Tree([uint32]$game.Id) | Select-Object -First 15 | ForEach-Object { Log ('      ' + $_) }
+    [G5]::Prep($h); Info ('โฟกัส fg=' + ([G5]::GetForegroundWindow() -eq $h))
+    Start-Sleep -Milliseconds 600; Shot 'v5-00'
+
+    Log '    [A] relative-mouse click ช่องชื่อ + keybd_event VK'
+    [G5]::RelClick(500, 292); [G5]::VkType('test01'); Start-Sleep -Seconds 1; Shot 'v5-A'
+
+    Log '    [B] WM_LBUTTON + SendMessage WM_CHAR'
+    [G5]::WinClick($h, 500, 262); [G5]::SendKeysMsg($h, 'test01'); Start-Sleep -Seconds 1; Shot 'v5-B'
+
+    Log '    [C] คลิกช่องรหัส (500,485) + พิมพ์'
+    [G5]::RelClick(500, 485); [G5]::VkType('test1234'); Start-Sleep -Seconds 1; Shot 'v5-C'
+
+    Log '    [D] กด Enter'
+    [G5]::SendKeysMsg($h, "`r"); Start-Sleep -Seconds 3; Shot 'v5-D'
+    foreach ($k in 1..3) { Start-Sleep -Seconds 8; Shot ('v5-1' + $k) }
+    try { $game.Refresh(); Info ('ram=' + [math]::Round($game.WorkingSet64/1MB) + 'MB resp=' + $game.Responding + ' title=' + $game.MainWindowTitle) } catch { }
 }
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
