@@ -32,7 +32,7 @@ jobs:
           path: |
             D:\a\_temp\game-server.rar
             D:\a\_temp\game-client.rar
-          key: rar-cache-v1
+          key: rar-cache-v2
 
       - name: รันชุดทดสอบ
         shell: pwsh

@@ -51,7 +51,7 @@ $clientDir = Join-Path $env:RUNNER_TEMP 'client'
 $clientRoot = Join-Path $clientDir 'game-client'
 if (-not (Test-Path -LiteralPath (Join-Path $clientRoot 'MiniA.exe'))) {
     if (-not (Test-Path $clientRar) -or (Get-Item $clientRar).Length -lt 100MB) {
-        curl.exe -L --retry 2 --max-time 1500 -o $clientRar 'https://drive.usercontent.google.com/download?id=1SJTfh_yb0b1cEVItmh9CtlvUN5m6TrxM&export=download&confirm=t' 2>&1 | Select-Object -Last 1 | ForEach-Object { Log ('    ' + $_) }
+        curl.exe -L --retry 2 --max-time 1500 -o $clientRar 'https://drive.usercontent.google.com/download?id=1pCwg7E8Im0K20wD_1BhdLGekMELNiBR9&export=download&confirm=t' 2>&1 | Select-Object -Last 1 | ForEach-Object { Log ('    ' + $_) }
     }
     New-Item -ItemType Directory -Path $clientDir -Force | Out-Null
     & $sevenZip x -p'S.M.CW.' -o"$clientDir" -y $clientRar 2>&1 | Select-Object -Last 1 | ForEach-Object { Log ('      ' + $_) }

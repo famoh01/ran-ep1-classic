@@ -268,7 +268,7 @@ $r32 = & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile
 Check ($r32 -join ' ' -match 'OK') 'โปรแกรม 32-bit ต่อผ่าน DSN RanUser ด้วย sa ได้ (แบบเดียวกับที่เซิร์ฟเวอร์ทำ)' (($r32 -join ' ').Trim())
 
 Hdr '6.5) ดาวน์โหลด game-server.rar (3 GB) จาก Drive + แตก data ของเดิมมาใส่'
-$rarUrl = 'https://drive.usercontent.google.com/download?id=1VbA2du-C5WOwoBos62AQd70_-Rr_gdQq&export=download&confirm=t'
+$rarUrl = 'https://drive.usercontent.google.com/download?id=1A0gCmyn5zBjew1pYP2mbJeQo9P6xH8kD&export=download&confirm=t'
 $rar = Join-Path $env:RUNNER_TEMP 'game-server.rar'
 Copy-Item -LiteralPath (Join-Path $srv 'data\glogic\glogic.rcc') -Destination (Join-Path $env:RUNNER_TEMP 'glogic_patch.rcc') -Force
 $sz = 0; try { $sz = (Get-Item -LiteralPath $rar).Length } catch { }
@@ -276,9 +276,9 @@ if ($sz -gt 3000000000) {
     Info ("มีไฟล์ในแคชแล้ว " + [math]::Round($sz/1MB) + " MB - ข้ามการดาวน์โหลด")
 } else {
     $urls = @(
-        'https://drive.usercontent.google.com/download?id=1VbA2du-C5WOwoBos62AQd70_-Rr_gdQq&export=download&confirm=t',
-        'https://drive.google.com/uc?export=download&id=1VbA2du-C5WOwoBos62AQd70_-Rr_gdQq&confirm=t',
-        'https://drive.usercontent.google.com/download?id=1VbA2du-C5WOwoBos62AQd70_-Rr_gdQq&export=download&confirm=t'
+        'https://drive.usercontent.google.com/download?id=1A0gCmyn5zBjew1pYP2mbJeQo9P6xH8kD&export=download&confirm=t',
+        'https://drive.google.com/uc?export=download&id=1A0gCmyn5zBjew1pYP2mbJeQo9P6xH8kD&confirm=t',
+        'https://drive.usercontent.google.com/download?id=1A0gCmyn5zBjew1pYP2mbJeQo9P6xH8kD&export=download&confirm=t'
     )
     $t0 = Get-Date
     foreach ($u in $urls) {
