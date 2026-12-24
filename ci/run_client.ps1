@@ -85,13 +85,58 @@ for ($i = 1; $i -le 16; $i++) {
     Shot ("game-" + ($i * 6))
 }
 Hdr 'C4) ล็อกอินอัตโนมัติ (คลิก + พิมพ์)'
-$gi = Join-Path $PWD 'ci\gui_input.ps1'
-function GI($args2) { $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $gi @args2 2>&1; Log ('    > ' + ($o -join ' ')) }
-GI @('-Mode', 'clicktype', '-X', '500', '-Y', '292', '-Text', 'test01')
-Start-Sleep -Seconds 1; Shot 'login-id'
-GI @('-Mode', 'clicktype', '-X', '500', '-Y', '485', '-Text', 'test1234')
-Start-Sleep -Seconds 1; Shot 'login-pw'
-GI @('-Mode', 'key', '-X', '13')
-Start-Sleep -Seconds 3; Shot 'login-enter'
-foreach ($k in 1..8) { Start-Sleep -Seconds 5; Shot ('after-' + ($k * 5)) }
+$injSrc = @"
+using System;
+using System.Runtime.InteropServices;
+public class Inj {
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, IntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] public static extern short VkKeyScan(char c);
+  public static void Click(int x, int y) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(300);
+    mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(120);
+    mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(400);
+  }
+  public static void Type(string s) {
+    foreach (char c in s) {
+      short v = VkKeyScan(c); if (v == -1) continue;
+      byte vk = (byte)(v & 0xFF); bool sh = ((v >> 8) & 1) != 0;
+      if (sh) keybd_event(0x10, 0, 0, IntPtr.Zero);
+      keybd_event(vk, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(70);
+      keybd_event(vk, 0, 2, IntPtr.Zero);
+      if (sh) keybd_event(0x10, 0, 2, IntPtr.Zero);
+      System.Threading.Thread.Sleep(110);
+    }
+  }
+  public static void Key(byte vk) { keybd_event(vk, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(80); keybd_event(vk, 0, 2, IntPtr.Zero); System.Threading.Thread.Sleep(150); }
+  public static void Clear(int n) { for (int i = 0; i < n; i++) Key(0x08); }
+  public static void Focus(IntPtr h) { ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, 0, 0, 1024, 768, 0x0040); SetForegroundWindow(h); System.Threading.Thread.Sleep(600); }
+}
+"@
+& {
+  Add-Type -TypeDefinition $injSrc -ErrorAction Stop
+  $game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $game) { Log '    ไม่พบโปรเซสเกม'; return }
+  $h = $game.MainWindowHandle
+  [Inj]::Focus($h)
+  Shot 'login-00-ready'
+
+  Log '    คลิกช่องชื่อผู้ใช้ (500,292) + พิมพ์ test01'
+  [Inj]::Click(500, 292); [Inj]::Clear(15); [Inj]::Type('test01')
+  Start-Sleep -Seconds 1; Shot 'login-01-id'
+
+  Log '    คลิกช่องรหัสผ่าน (500,485) + พิมพ์ test1234'
+  [Inj]::Click(500, 485); [Inj]::Clear(15); [Inj]::Type('test1234')
+  Start-Sleep -Seconds 1; Shot 'login-02-pw'
+
+  Log '    กด Enter'
+  [Inj]::Key(0x0D)
+  Start-Sleep -Seconds 3; Shot 'login-03-enter'
+  foreach ($k in 1..6) { Start-Sleep -Seconds 6; Shot ('login-1' + $k) }
+  try { $game.Refresh(); Info ('สถานะเกม: ram=' + [math]::Round($game.WorkingSet64/1MB) + 'MB resp=' + $game.Responding + " title='" + $game.MainWindowTitle + "'") } catch { }
+}
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
