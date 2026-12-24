@@ -84,105 +84,86 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
-Hdr 'C4) ล็อกอิน v5 - ทดลองหลายวิธี + ดู class หน้าต่าง'
-$src5 = @"
+Hdr 'C4) ล็อกอิน v6 - เขียนข้อความลงช่อง Edit โดยตรง'
+$src6 = @"
 using System;
 using System.Text;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-public class G5 {
-  [StructLayout(LayoutKind.Sequential)] struct KI { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr ex; }
-  [StructLayout(LayoutKind.Sequential)] struct MI { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr ex; }
-  [StructLayout(LayoutKind.Explicit)] struct UI { [FieldOffset(0)] public uint type; [FieldOffset(4)] public MI mi; [FieldOffset(4)] public KI ki; }
-  [DllImport("user32.dll")] static extern uint SendInput(uint n, UI[] p, int cb);
-  [DllImport("user32.dll")] static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
-  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
-  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
-  [DllImport("user32.dll")] static extern bool EnumWindows(EP cb, IntPtr p);
+public class G6 {
+  [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr child, string cls, string win);
+  [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EP cb, IntPtr p);
-  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Auto)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Auto)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] static extern short VkKeyScan(char c);
-  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint vk, uint t);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EP cb, IntPtr p);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   delegate bool EP(IntPtr h, IntPtr p);
   static uint _pid; static List<string> _ls;
-  static bool OnChild(IntPtr h, IntPtr p) {
+  static bool OnC(IntPtr h, IntPtr p) {
     StringBuilder c = new StringBuilder(128); GetClassName(h, c, 128);
     StringBuilder t = new StringBuilder(128); GetWindowText(h, t, 128);
-    _ls.Add("  child [" + c + "] '" + t + "'");
-    return true;
-  }
-  static bool OnTop(IntPtr h, IntPtr p) {
+    _ls.Add("    child [" + c + "] id=" + h.ToInt64() + " '" + t + "'"); return true; }
+  static bool OnT(IntPtr h, IntPtr p) {
     uint pid; GetWindowThreadProcessId(h, out pid);
-    if (pid == _pid) {
-      StringBuilder c = new StringBuilder(128); GetClassName(h, c, 128);
-      StringBuilder t = new StringBuilder(128); GetWindowText(h, t, 128);
-      _ls.Add("TOP [" + c + "] '" + t + "'");
-      EnumChildWindows(h, new EP(OnChild), IntPtr.Zero);
-    }
-    return true;
-  }
-  public static string[] Tree(uint pid) { _pid = pid; _ls = new List<string>(); EnumWindows(new EP(OnTop), IntPtr.Zero); return _ls.ToArray(); }
+    if (pid == _pid) { StringBuilder c = new StringBuilder(128); GetClassName(h, c, 128);
+      _ls.Add("TOP [" + c + "] hwnd=" + h.ToInt64()); EnumChildWindows(h, new EP(OnC), IntPtr.Zero); }
+    return true; }
+  public static string[] Tree(uint pid) { _pid = pid; _ls = new List<string>(); EnumWindows(new EP(OnT), IntPtr.Zero); return _ls.ToArray(); }
+  public static IntPtr FindEdit(IntPtr mainH) {
+    IntPtr e = FindWindowEx(mainH, IntPtr.Zero, "Edit", null);
+    return e; }
+  public static string SetText(IntPtr edit, string s) {
+    SendMessage(edit, 0x000C, IntPtr.Zero, s);   // WM_SETTEXT
+    System.Threading.Thread.Sleep(300);
+    StringBuilder t = new StringBuilder(256); GetWindowText(edit, t, 256);
+    return "edit_now='" + t + "'"; }
+  public static void Click(int x, int y) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(250);
+    mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(120);
+    mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(450); }
+  public static void Enter() { keybd_event(0x0D, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(90);
+    keybd_event(0x0D, 0, 2, IntPtr.Zero); System.Threading.Thread.Sleep(200); }
   public static void Prep(IntPtr h) {
     ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, 0, 0, 1024, 768, 0x0040);
     keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero);
-    System.Threading.Thread.Sleep(150); BringWindowToTop(h); SetForegroundWindow(h); System.Threading.Thread.Sleep(500);
-  }
-  public static void RelClick(int x, int y) {
-    SetCursorPos(x, y); System.Threading.Thread.Sleep(250);
-    mouse_event(0x0001, (uint)x, (uint)y, 0, IntPtr.Zero); System.Threading.Thread.Sleep(200);
-    mouse_event(0x0002, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(120);
-    mouse_event(0x0004, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(400);
-  }
-  public static void WinClick(IntPtr h, int x, int y) {
-    IntPtr lp = (IntPtr)((y << 16) | (x & 0xFFFF));
-    PostMessage(h, 0x0200, IntPtr.Zero, lp); System.Threading.Thread.Sleep(80);
-    PostMessage(h, 0x0201, (IntPtr)1, lp); System.Threading.Thread.Sleep(120);
-    PostMessage(h, 0x0202, IntPtr.Zero, lp); System.Threading.Thread.Sleep(300);
-  }
-  public static void VkType(string s) {
-    foreach (char c in s) {
-      short v = VkKeyScan(c); if (v == -1) continue;
-      byte vk = (byte)(v & 0xFF);
-      keybd_event(vk, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(70);
-      keybd_event(vk, 0, 2, IntPtr.Zero); System.Threading.Thread.Sleep(110);
-    }
-  }
-  public static void SendKeysMsg(IntPtr h, string s) {
-    foreach (char c in s) { SendMessage(h, 0x0102, (IntPtr)c, (IntPtr)1); System.Threading.Thread.Sleep(70); }
-  }
+    System.Threading.Thread.Sleep(150); SetForegroundWindow(h); System.Threading.Thread.Sleep(400); }
 }
 "@
 & {
-    try { Add-Type -TypeDefinition $src5 -ErrorAction Stop; Log '    คอมไพล์ OK' } catch { Log ('    Add-Type FAIL: ' + $_.Exception.Message); return }
+    try { Add-Type -TypeDefinition $src6 -ErrorAction Stop; Log '    คอมไพล์ OK' } catch { Log ('    FAIL: ' + $_.Exception.Message); return }
     $game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $game) { Log '    ไม่พบเกม'; return }
-    $h = $game.MainWindowHandle
-    Log '    --- หน้าต่างทั้งหมดของเกม ---'
-    [G5]::Tree([uint32]$game.Id) | Select-Object -First 15 | ForEach-Object { Log ('      ' + $_) }
-    [G5]::Prep($h); Info ('โฟกัส fg=' + ([G5]::GetForegroundWindow() -eq $h))
-    Start-Sleep -Milliseconds 600; Shot 'v5-00'
+    $main = $game.MainWindowHandle
+    [G6]::Prep($main)
+    Log '    --- หน้าต่าง + child ---'
+    [G6]::Tree([uint32]$game.Id) | Select-Object -First 20 | ForEach-Object { Log ('      ' + $_) }
 
-    Log '    [A] relative-mouse click ช่องชื่อ + keybd_event VK'
-    [G5]::RelClick(500, 292); [G5]::VkType('test01'); Start-Sleep -Seconds 1; Shot 'v5-A'
-
-    Log '    [B] WM_LBUTTON + SendMessage WM_CHAR'
-    [G5]::WinClick($h, 500, 262); [G5]::SendKeysMsg($h, 'test01'); Start-Sleep -Seconds 1; Shot 'v5-B'
-
-    Log '    [C] คลิกช่องรหัส (500,485) + พิมพ์'
-    [G5]::RelClick(500, 485); [G5]::VkType('test1234'); Start-Sleep -Seconds 1; Shot 'v5-C'
-
-    Log '    [D] กด Enter'
-    [G5]::SendKeysMsg($h, "`r"); Start-Sleep -Seconds 3; Shot 'v5-D'
-    foreach ($k in 1..3) { Start-Sleep -Seconds 8; Shot ('v5-1' + $k) }
-    try { $game.Refresh(); Info ('ram=' + [math]::Round($game.WorkingSet64/1MB) + 'MB resp=' + $game.Responding + ' title=' + $game.MainWindowTitle) } catch { }
+    $edit = [G6]::FindEdit($main)
+    Info ('Edit hwnd = ' + $edit.ToInt64())
+    if ($edit -ne [IntPtr]::Zero) {
+        Log '    [1] ใส่ชื่อผู้ใช้ test01'
+        Log ('        ' + [G6]::SetText($edit, 'test01'))
+        Start-Sleep -Milliseconds 800; Shot 'v6-01-id'
+        Log '    [2] กด Enter'
+        [G6]::Enter(); Start-Sleep -Seconds 3; Shot 'v6-02-after-id'
+        Log '    [3] ใส่รหัสผ่าน test1234'
+        Log ('        ' + [G6]::SetText($edit, 'test1234'))
+        Start-Sleep -Milliseconds 800; Shot 'v6-03-pw'
+        Log '    [4] กด Enter'
+        [G6]::Enter(); Start-Sleep -Seconds 4; Shot 'v6-04-after-pw'
+        Log '    [5] ถ้ายังไม่ไป กด Enter อีก 2 ครั้ง'
+        [G6]::Enter(); Start-Sleep -Seconds 2; [G6]::Enter(); Start-Sleep -Seconds 3
+        Shot 'v6-05-more'
+        foreach ($k in 1..4) { Start-Sleep -Seconds 8; Shot ('v6-1' + $k) }
+    } else { Log '    ไม่พบช่อง Edit' }
+    try { $game.Refresh(); Info ('ram=' + [math]::Round($game.WorkingSet64/1MB) + 'MB resp=' + $game.Responding) } catch { }
 }
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
