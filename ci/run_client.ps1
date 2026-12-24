@@ -89,66 +89,72 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
-$src10 = @"
+$src14 = @"
 using System;
 using System.Text;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
-public class GA {
-  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
-  [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
+public class GB {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, ref RECT r);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
-  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
-  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
-  public static string Prep(IntPtr h) {
-    ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, 0, 0, 1024, 768, 0x0040);
-    keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero);
-    System.Threading.Thread.Sleep(150); SetForegroundWindow(h); SetFocus(h);
-    System.Threading.Thread.Sleep(400); return "prep ok"; }
-  public static string WmClick(IntPtr h, int sx, int sy) {
-    POINT p; p.X = sx; p.Y = sy; ScreenToClient(h, ref p);
-    IntPtr lp = (IntPtr)((p.Y << 16) | (p.X & 0xFFFF));
-    PostMessage(h, 0x0200, IntPtr.Zero, lp); System.Threading.Thread.Sleep(120);
-    PostMessage(h, 0x0201, (IntPtr)1, lp);  System.Threading.Thread.Sleep(150);
-    PostMessage(h, 0x0202, IntPtr.Zero, lp); System.Threading.Thread.Sleep(350);
-    return "wmclick client=" + p.X + "," + p.Y; }
-  public static void WmKey(IntPtr h, char c) {
-    int code = (int)c;
-    PostMessage(h, 0x0100, (IntPtr)code, (IntPtr)0x00000001);
-    System.Threading.Thread.Sleep(60);
-    PostMessage(h, 0x0102, (IntPtr)code, (IntPtr)0x00000001);
-    System.Threading.Thread.Sleep(60);
-    PostMessage(h, 0x0101, (IntPtr)code, (IntPtr)unchecked((int)0xC0000001));
-    System.Threading.Thread.Sleep(120); }
-  public static void WmText(IntPtr h, string s) { foreach (char c in s) { WmKey(h, char.ToUpper(c)); } }
-  public static void WmEnter(IntPtr h) { PostMessage(h, 0x0100, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0102, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0101, (IntPtr)0x0D, (IntPtr)unchecked((int)0xC0000001)); }
+  public static List<IntPtr> TopsOf(uint target) {
+    List<IntPtr> res = new List<IntPtr>();
+    EnumWindows(delegate(IntPtr h, IntPtr l) { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == target) res.Add(h); return true; }, IntPtr.Zero);
+    return res; }
+  public static List<IntPtr> Kids(IntPtr p) {
+    List<IntPtr> res = new List<IntPtr>();
+    EnumChildWindows(p, delegate(IntPtr h, IntPtr l) { res.Add(h); return true; }, IntPtr.Zero);
+    return res; }
+  public static string Desc(IntPtr h) {
+    StringBuilder c = new StringBuilder(160); GetClassName(h, c, 160);
+    StringBuilder t = new StringBuilder(120); GetWindowText(h, t, 120);
+    RECT r = new RECT(); GetWindowRect(h, ref r);
+    return "hwnd=" + h.ToInt64() + " [" + c + "] id=" + GetDlgCtrlID(h) + " vis=" + IsWindowVisible(h) + " rect=" + r.L + "," + r.T + "," + r.R + "," + r.B + " txt='" + t + "'"; }
+  public static void PostClick(IntPtr h, int cx, int cy) {
+    IntPtr lp = (IntPtr)((cy << 16) | (cx & 0xFFFF));
+    PostMessage(h, 0x0200, IntPtr.Zero, lp);
+    PostMessage(h, 0x0201, (IntPtr)1, lp);
+    PostMessage(h, 0x0202, IntPtr.Zero, lp); }
+  public static string SetText(IntPtr h, string s) { IntPtr r = SendMessage(h, 0x000C, IntPtr.Zero, s); StringBuilder b = new StringBuilder(200); GetWindowText(h, b, 200); return "ret=" + r.ToInt64() + " now='" + b + "'"; }
+  public static void Command(IntPtr h, int id) { PostMessage(h, 0x0111, (IntPtr)id, IntPtr.Zero); }
 }
 "@
-Hdr 'C4) v13 - กด ตกลง ที่กล่อง modal ก่อน แล้วจึงพิมพ์'
+Hdr 'C4) v14 - เจาะหน้าต่าง #32770 และ Edit ตัวจริง'
 & {
-    try { Add-Type -TypeDefinition $src10 -ErrorAction Stop } catch { Log ('    FAIL: ' + $_.Exception.Message); return }
+    try { Add-Type -TypeDefinition $src14 -ErrorAction Stop } catch { Log ('    FAIL: ' + $_.Exception.Message); return }
     $game = Get-Process -Name 'MiniA' -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $game) { Log '    ไม่พบเกม'; return }
-    $h = $game.MainWindowHandle
-    Log ('    ' + [GA]::Prep($h)); Start-Sleep -Milliseconds 800
-    Shot 'v13-00-before'
-    foreach ($pt in @(@(518,427), @(634,427), @(560,485))) {
-        Log ('    PostMessage คลิก (' + $pt[0] + ',' + $pt[1] + ')')
-        [GA]::WmClick($h, $pt[0], $pt[1])
-        Start-Sleep -Milliseconds 900
-        Shot ('v13-click-' + $pt[0] + '_' + $pt[1])
+    $tops = [GB]::TopsOf([uint32]$game.Id)
+    Log ('    top-level ของเกม = ' + $tops.Count)
+    foreach ($t in $tops) {
+        Log ('    TOP ' + [GB]::Desc($t))
+        foreach ($c in [GB]::Kids($t)) { Log ('      child ' + [GB]::Desc($c)) }
     }
-    Log '    พิมพ์ชื่อผู้ใช้'
-    [GA]::WmClick($h, 500, 292)
-    [GA]::WmText($h, 'test01'); Start-Sleep -Seconds 1; Shot 'v13-01-id'
-    Log '    พิมพ์รหัสผ่าน'
-    [GA]::WmClick($h, 480, 468)
-    [GA]::WmText($h, 'test1234'); Start-Sleep -Seconds 1; Shot 'v13-02-pw'
-    [GA]::WmClick($h, 560, 485); Start-Sleep -Seconds 4; Shot 'v13-03'
-    [GA]::WmEnter($h); Start-Sleep -Seconds 4; Shot 'v13-04'
-    foreach ($k in 1..3) { Start-Sleep -Seconds 8; Shot ('v13-1' + $k) }
+    Log '    --- ลอง WM_SETTEXT / WM_COMMAND ---'
+    foreach ($t in $tops) {
+        foreach ($c in [GB]::Kids($t)) {
+            $d = [GB]::Desc($c)
+            if ($d -match '\[Edit\]') { Log ('    SETTEXT ' + $c.ToInt64() + ' -> ' + [GB]::SetText($c, 'test01')) }
+        }
+    }
+    foreach ($t in $tops) {
+        $d = [GB]::Desc($t)
+        if ($d -match '#32770') { Log '    WM_COMMAND IDOK(1) ไปยัง #32770'; [GB]::Command($t, 1); Start-Sleep -Seconds 2; [GB]::Command($t, 2) }
+    }
+    Start-Sleep -Seconds 2; Shot 'v14-01'
+    foreach ($t in $tops) { $d = [GB]::Desc($t); if ($d -match '#32770') { [GB]::PostClick($t, 40, 40) } }
+    Start-Sleep -Seconds 2; Shot 'v14-02'
+    foreach ($k in 1..3) { Start-Sleep -Seconds 6; Shot ('v14-1' + $k) }
 }
 $report | Out-File (Join-Path $out 'report.txt') -Encoding utf8
