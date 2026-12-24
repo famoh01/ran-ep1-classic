@@ -89,6 +89,44 @@ for ($i = 1; $i -le 16; $i++) {
     Info ("วินาทีที่ " + ($i * 6) + ": ram=" + [math]::Round($cp.WorkingSet64/1MB) + "MB resp=" + $cp.Responding + " title='" + $cp.MainWindowTitle + "'")
     Shot ("game-" + ($i * 6))
 }
+$src10 = @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public class GA {
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte sc, uint f, IntPtr e);
+  public static string Prep(IntPtr h) {
+    ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, 0, 0, 1024, 768, 0x0040);
+    keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero);
+    System.Threading.Thread.Sleep(150); SetForegroundWindow(h); SetFocus(h);
+    System.Threading.Thread.Sleep(400); return "prep ok"; }
+  public static string WmClick(IntPtr h, int sx, int sy) {
+    POINT p; p.X = sx; p.Y = sy; ScreenToClient(h, ref p);
+    IntPtr lp = (IntPtr)((p.Y << 16) | (p.X & 0xFFFF));
+    PostMessage(h, 0x0200, IntPtr.Zero, lp); System.Threading.Thread.Sleep(120);
+    PostMessage(h, 0x0201, (IntPtr)1, lp);  System.Threading.Thread.Sleep(150);
+    PostMessage(h, 0x0202, IntPtr.Zero, lp); System.Threading.Thread.Sleep(350);
+    return "wmclick client=" + p.X + "," + p.Y; }
+  public static void WmKey(IntPtr h, char c) {
+    int code = (int)c;
+    PostMessage(h, 0x0100, (IntPtr)code, (IntPtr)0x00000001);
+    System.Threading.Thread.Sleep(60);
+    PostMessage(h, 0x0102, (IntPtr)code, (IntPtr)0x00000001);
+    System.Threading.Thread.Sleep(60);
+    PostMessage(h, 0x0101, (IntPtr)code, (IntPtr)unchecked((int)0xC0000001));
+    System.Threading.Thread.Sleep(120); }
+  public static void WmText(IntPtr h, string s) { foreach (char c in s) { WmKey(h, char.ToUpper(c)); } }
+  public static void WmEnter(IntPtr h) { PostMessage(h, 0x0100, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0102, (IntPtr)0x0D, (IntPtr)1); PostMessage(h, 0x0101, (IntPtr)0x0D, (IntPtr)unchecked((int)0xC0000001)); }
+}
+"@
 Hdr 'C4) v13 - กด ตกลง ที่กล่อง modal ก่อน แล้วจึงพิมพ์'
 & {
     try { Add-Type -TypeDefinition $src10 -ErrorAction Stop } catch { Log ('    FAIL: ' + $_.Exception.Message); return }
